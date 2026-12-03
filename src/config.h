@@ -7,8 +7,11 @@
  */
 
 
-/* Repository URL */
-#define OSLIST_URL                              "https://downloads.raspberrypi.com/os_list_imagingutility_v4.json"
+/* Application identity and firmware catalog */
+#define IMAGER_APP_NAME                         "TrustDome Imager"
+#define IMAGER_ORGANIZATION                     "TrustDome"
+#define IMAGER_ORGANIZATION_DOMAIN              "trustdome.it"
+#define OSLIST_URL                              "https://registry.trustdome.it/firmware/imager.json"
 
 /* Custom repository manifest file extension (without leading dot) */
 #define MANIFEST_EXTENSION                      "rpi-imager-manifest"
@@ -27,8 +30,8 @@
  * an ID it does not know. */
 #define CONNECT_DEVICE_CLIENT_ID                "F0245915-2B1C-4FB4-86BC-15AEA995FE62"
 
-/* Phone home the name of images downloaded for image popularity ranking */
-#define TELEMETRY_URL                           "https://rpi-imager-stats.raspberrypi.com/downloads"
+/* TrustDome Imager does not send download statistics by default. */
+#define TELEMETRY_URL                           ""
 
 /* Hash algorithm for verifying (uncompressed image) checksum */
 #define OSLIST_HASH_ALGORITHM                   QCryptographicHash::Sha256

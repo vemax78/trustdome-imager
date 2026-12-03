@@ -2239,7 +2239,7 @@ TEST_CASE("A handler left by an older install is replaced", "[platformquirks][ur
         stale.write(
             "[Desktop Entry]\n"
             "Type=Application\n"
-            "Name=Raspberry Pi Imager\n"
+            "Name=TrustDome Imager\n"
             "Exec=/opt/some-old-location/rpi-imager.AppImage %u\n"
             "MimeType=x-scheme-handler/rpi-imager;\n");
     }

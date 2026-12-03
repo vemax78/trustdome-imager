@@ -13,7 +13,7 @@ debian/com.raspberrypi.rpi-imager.policy /usr/share/polkit-1/actions/
 # silently never appears in the storage list.
 src/linux/99-rpiboot.rules /usr/lib/udev/rules.d/
 
-src/linux/icon/rpi-imager.svg /usr/share/icons/hicolor/scalable/apps/
+src/icons/trustdome-imager.png /usr/share/icons/hicolor/128x128/apps/
 
 debian/com.raspberrypi.rpi-imager.desktop /usr/share/applications/
 debian/com.raspberrypi.rpi-imager.metainfo.xml /usr/share/metainfo/

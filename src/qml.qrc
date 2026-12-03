@@ -8,7 +8,7 @@
         <file>capital-cities.txt</file>
         <file>sounds/chime.wav</file>
         <file>icons/rpi-imager.ico</file>
-        <file alias="icons/rpi-imager.svg">linux/icon/rpi-imager.svg</file>
+        <file>icons/trustdome-imager.png</file>
     </qresource>
 
     <!-- Resources used by QML: -->
@@ -38,8 +38,6 @@
         <file>icons/cat_home_automation.png</file>
         <file>icons/cat_language_specific_operating_systems.png</file>
         <file>icons/cat_3d_printing.png</file>
-        <file>icons/logo_stacked_imager.png</file>
-        <file>icons/logo_sxs_imager.png</file>
         <file>icons/cat_digital_signage.png</file>
         <file>qmlcomponents/ImOptionPill.qml</file>
         <file>qmlcomponents/ImTextField.qml</file>

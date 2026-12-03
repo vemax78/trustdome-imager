@@ -20,8 +20,8 @@ WizardStepBase {
     readonly property HWListModel hwmodel: ImageWriterSingleton.getHWList()
     readonly property OSListModel osmodel: ImageWriterSingleton.getOSList()
     
-    title: qsTr("Choose operating system")
-    subtitle: qsTr("Select an operating system to install on your Raspberry Pi")
+    title: qsTr("Choose a firmware image")
+    subtitle: qsTr("Select the firmware release to install on your gateway")
     showNextButton: true
     // Disable Next until a concrete OS has been selected
     nextButtonEnabled: oslist.currentIndex !== -1 && wizardContainer.selectedOsName.length > 0

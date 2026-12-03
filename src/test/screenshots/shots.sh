@@ -54,8 +54,8 @@ timeout_s=${RPI_SHOT_TIMEOUT:-300}
 # and the write cannot drift apart.
 card_size=32017047552
 card_name="Generic USB SD Reader"
-shown_device="Raspberry Pi 5"
-shown_os="Raspberry Pi OS (64-bit)"
+shown_device="TrustDome Gateway Pi 5"
+shown_os="TrustDome Gateway"
 
 imager=${1:-}
 outdir=${2:-$PWD/screenshots}
@@ -231,9 +231,9 @@ while read -r page mode published extra; do
     # and identical run to run, and pins the text scale so the layout is the
     # scale factor's doing alone.
     app_home=$work/$page.home
-    mkdir -p "$app_home/config/Raspberry Pi"
+    mkdir -p "$app_home/config/TrustDome"
     printf '[General]\ntextScaleFactor=1\n' \
-        > "$app_home/config/Raspberry Pi/Raspberry Pi Imager.conf"
+        > "$app_home/config/TrustDome/TrustDome Imager.conf"
     app_env+=(
         "HOME=$app_home"
         "XDG_CONFIG_HOME=$app_home/config"

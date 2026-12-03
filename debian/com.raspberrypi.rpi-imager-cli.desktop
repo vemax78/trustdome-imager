@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Raspberry Pi Imager (CLI)
-Comment=Raspberry Pi Imager command-line interface
+Name=TrustDome Imager (CLI)
+Comment=TrustDome Imager command-line interface
 Exec=rpi-imager-cli
-Icon=rpi-imager
+Icon=trustdome-imager
 Categories=System;
 Terminal=true
 NoDisplay=true

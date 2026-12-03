@@ -50,7 +50,6 @@ BaseDialog {
     implicitWidth: Math.max(
         chkBeep.naturalWidth,
         chkEject.naturalWidth,
-        chkTelemetry.naturalWidth,
         chkDisableWarnings.naturalWidth,
         chkConnectOrg.naturalWidth,
         editRepoButton.naturalWidth,
@@ -75,11 +74,6 @@ BaseDialog {
                 items.push(secureBootKeyButton.focusItem)
             items.push(chkConnectOrg.focusItem)
             items.push(clearSettingsButton.focusItem)
-            // Telemetry pill (and its help link) sit at the bottom — see the
-            // pill's own placement comment below.
-            items.push(chkTelemetry.focusItem)
-            if (chkTelemetry.helpLinkItem && chkTelemetry.helpLinkItem.visible)
-                items.push(chkTelemetry.helpLinkItem)
             return items
         }, 1)
         registerFocusGroup("buttons", function(){ 
@@ -171,7 +165,7 @@ BaseDialog {
                 objectName: "editRepoButton"
                 text: qsTr("Content Repository")
                 btnText: qsTr("Edit")
-                accessibleDescription: qsTr("Change the source of operating system images between official Raspberry Pi repository and custom sources")
+                accessibleDescription: qsTr("Choose the TrustDome firmware catalog or a custom source")
                 Layout.fillWidth: true
                 // Disable while write is in progress to prevent changing source during write
                 enabled: ImageWriterSingleton.writeState === ImageWriterSingleton.Idle ||
@@ -271,21 +265,7 @@ BaseDialog {
                 }
             }
 
-            // Telemetry pill is the least impactful option, so it always sits
-            // at the bottom of the list — also keeps it out of the way of more
-            // commonly-toggled options like Beep / Eject / Disable warnings.
-            ImOptionPill {
-                id: chkTelemetry
-                objectName: "telemetryToggle"
-                text: qsTr("Enable anonymous statistics (telemetry)")
-                accessibleDescription: qsTr("Send anonymous usage statistics to help improve Raspberry Pi Imager")
-                helpLabel: ImageWriterSingleton.isEmbeddedMode() ? "" : qsTr("What is this?")
-                helpUrl: ImageWriterSingleton.isEmbeddedMode() ? "" : "https://github.com/raspberrypi/rpi-imager?tab=readme-ov-file#anonymous-metrics-telemetry"
-                Layout.fillWidth: true
-                Component.onCompleted: {
-                    focusItem.activeFocusOnTab = true
-                }
-            }
+
         }
     }
 
@@ -337,7 +317,7 @@ BaseDialog {
                 id: saveButton
                 objectName: "optionsSaveButton"
                 text: qsTr("Save")
-                accessibleDescription: qsTr("Save the selected options and apply them to Raspberry Pi Imager")
+                accessibleDescription: qsTr("Save the selected options and apply them to TrustDome Imager")
                 Layout.minimumWidth: Style.buttonWidthMinimum
                 activeFocusOnTab: true
                 onClicked: {
@@ -390,7 +370,6 @@ BaseDialog {
         // Only enable beep if it's both saved as enabled AND available on this system
         chkBeep.checked = ImageWriterSingleton.getBoolSetting("beep") && ImageWriterSingleton.isBeepAvailable();
         chkEject.checked = ImageWriterSingleton.getBoolSetting("eject");
-        chkTelemetry.checked = ImageWriterSingleton.getBoolSetting("telemetry");
         // Do not load from QSettings; keep ephemeral
         chkDisableWarnings.checked = popup.wizardContainer ? popup.wizardContainer.disableWarnings : false;
         // Load secure boot RSA key path
@@ -437,7 +416,6 @@ BaseDialog {
         // Only save beep as enabled if it's actually available on this system
         ImageWriterSingleton.setSetting("beep", chkBeep.checked && ImageWriterSingleton.isBeepAvailable());
         ImageWriterSingleton.setSetting("eject", chkEject.checked);
-        ImageWriterSingleton.setSetting("telemetry", chkTelemetry.checked);
         ImageWriterSingleton.setSetting("secureboot_rsa_key", rsaKeyPath.text);
         // Feature flag only — the stored organisation API key is
         // kept across toggles.  Use the Clear action on the Connect

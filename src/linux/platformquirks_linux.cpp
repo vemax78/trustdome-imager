@@ -206,7 +206,7 @@ namespace PlatformQuirks {
 WindowIconSource windowIconSource() {
     // The theme only has the icon once a package installed it. An AppImage,
     // a build tree or an elevated run without XDG_DATA_DIRS falls back.
-    return {QStringLiteral("rpi-imager"), QStringLiteral(":/icons/rpi-imager.svg")};
+    return {QStringLiteral("trustdome-imager"), QStringLiteral(":/icons/trustdome-imager.png")};
 }
 
 void applyQuirks() {
@@ -1128,11 +1128,11 @@ static bool installPolkitPolicyForPath(const char* appImagePath) {
         " \"-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN\"\n"
         " \"http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd\">\n"
         "<policyconfig>\n"
-        "  <vendor>Raspberry Pi Ltd</vendor>\n"
+        "  <vendor>TrustDome</vendor>\n"
         "  <vendor_url>https://www.raspberrypi.com/</vendor_url>\n"
         "  <action id=\"%1\">\n"
-        "    <description>Run Raspberry Pi Imager</description>\n"
-        "    <message>Authentication is required to run Raspberry Pi Imager</message>\n"
+        "    <description>Run TrustDome Imager</description>\n"
+        "    <message>Authentication is required to run TrustDome Imager</message>\n"
         "    <icon_name>rpi-imager</icon_name>\n"
         "    <defaults>\n"
         "      <allow_any>auth_admin</allow_any>\n"
@@ -1980,9 +1980,9 @@ bool registerUriScheme() {
     const QString desktopContents = QStringLiteral(
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=Raspberry Pi Imager\n"
+        "Name=TrustDome Imager\n"
         "Exec=%1 %u\n"
-        "Icon=rpi-imager\n"
+        "Icon=trustdome-imager\n"
         "Terminal=false\n"
         "NoDisplay=true\n"
         "MimeType=x-scheme-handler/rpi-imager;\n").arg(execPath);

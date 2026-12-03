@@ -225,14 +225,14 @@ Item {
     // Wizard step names for sidebar (grouped for cleaner display)
     // When offline, skip Device selection
     readonly property var stepNames: hasNetworkConnectivity ? [
-        qsTr("Device"),
-        qsTr("OS"), 
+        qsTr("Gateway"),
+        qsTr("Firmware"),
         qsTr("Storage"),
         qsTr("Customisation"),
         qsTr("Writing"),
         qsTr("Done")
     ] : [
-        qsTr("OS"), 
+        qsTr("Firmware"),
         qsTr("Storage"),
         qsTr("Customisation"),
         qsTr("Writing"),
@@ -482,18 +482,30 @@ Item {
                     // conditional form fed back into the layout.
                     anchors.rightMargin: Style.scrollBarWidth
                 
-                // Header
-                Text {
+                RowLayout {
                     id: sidebarHeader
-                    text: qsTr("Setup steps")
-                    font.pointSize: Style.fontSizeHeading
-                    font.family: Style.fontFamilyBold
-                    font.bold: true
-                    color: Style.sidebarTextOnInactiveColor
                     Layout.fillWidth: true
                     Layout.bottomMargin: Style.spacingSmall
-                    Accessible.role: Accessible.Heading
-                    Accessible.name: text
+                    spacing: Style.spacingTiny
+
+                    Image {
+                        source: "qrc:/icons/trustdome-imager.png"
+                        Layout.preferredWidth: Style.scaled(34)
+                        Layout.preferredHeight: Style.scaled(34)
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.ignored: true
+                    }
+
+                    Text {
+                        text: "TrustDome\nImager"
+                        font.pointSize: Style.fontSizeHeading
+                        font.family: Style.fontFamilyBold
+                        font.bold: true
+                        color: Style.sidebarTextOnInactiveColor
+                        Layout.fillWidth: true
+                        Accessible.role: Accessible.Heading
+                        Accessible.name: "TrustDome Imager"
+                    }
                 }
                 
                 // Step list
@@ -571,7 +583,7 @@ Item {
                                     font.pointSize: Style.fontSizeSidebarItem
                                     font.family: Style.fontFamily
                                     color: (stepItem.index > root.getSidebarIndex(root.currentStep) || (stepItem.index === root.customizationSidebarIndex && !root.customizationSupported))
-                                               ? Style.formLabelDisabledColor
+                                               ? Style.sidebarTextDisabledColor
                                                : (stepItem.index === root.getSidebarIndex(root.currentStep)
                                                    ? Style.sidebarTextOnActiveColor
                                                    : Style.sidebarTextOnInactiveColor)
@@ -690,7 +702,7 @@ Item {
                                             font.bold: subItem.isConfigured
                                             font.underline: subItem.isCurrentStep
                                             color: (!root.customizationSupported || !subItem.isClickable)
-                                                       ? Style.formLabelDisabledColor
+                                                       ? Style.sidebarTextDisabledColor
                                                        : Style.sidebarTextOnInactiveColor
                                         }
                                     }
@@ -731,7 +743,7 @@ Item {
                     anchors.bottom: parent.bottom
                     height: Style.buttonHeightStandard
                     text: qsTr("App Options")
-                    accessibleDescription: qsTr("Open application settings to configure sound alerts, auto-eject, telemetry, and content repository")
+                    accessibleDescription: qsTr("Open application settings to configure sound alerts, auto-eject, and content repository")
                     activeFocusOnTab: true
                     onClicked: root.appOptionsRequested()
                 }
@@ -1425,8 +1437,8 @@ Item {
         FocusableText {
             id: repoBodyText
             text: repositoryUrlDialog.isLocalFile
-                ? qsTr("You are opening a local Raspberry Pi Imager manifest file. This will replace the current OS list with the contents of this file.")
-                : qsTr("A website is requesting to switch Raspberry Pi Imager to use a custom OS repository.\n\n") +
+                ? qsTr("You are opening a local TrustDome Imager manifest file. This will replace the current OS list with the contents of this file.")
+                : qsTr("A website is requesting to switch TrustDome Imager to use a custom OS repository.\n\n") +
                   qsTr("Only accept if you trust this source and intentionally clicked a link to open this repository.")
             font.pointSize: Style.fontSizeFormLabel
             font.family: Style.fontFamily

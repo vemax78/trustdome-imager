@@ -171,10 +171,10 @@ TestCase {
         const names = wiz.stepNames
         verify(names.length > 0, "the sidebar has names")
         if (wiz.hasNetworkConnectivity)
-            compare(String(names[0]), "Device",
+            compare(String(names[0]), "Gateway",
                     "with a list, the board step is listed first")
         else
-            compare(String(names[0]), "OS",
+            compare(String(names[0]), "Firmware",
                     "without one, the sidebar starts at the OS step")
     }
 }

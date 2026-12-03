@@ -43,7 +43,7 @@ TestCase {
 
     // Every setting applySettings() writes, so a case can check the lot and
     // say which one moved when it should not have.
-    readonly property var boolSettings: ["beep", "eject", "telemetry",
+    readonly property var boolSettings: ["beep", "eject",
                                          "connect_org_enabled"]
 
     function clearSettings() {
@@ -87,7 +87,6 @@ TestCase {
     // tst_app_options covers separately.
     function tickEverything() {
         child("ejectToggle").checked = true
-        child("telemetryToggle").checked = true
         child("connectOrgToggle").checked = true
     }
 
