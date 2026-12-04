@@ -24,6 +24,11 @@ sudo ./qt/build-qt.sh
 
 This will build and install the version of Qt preferred for Raspberry Pi Imager into /opt/Qt/<version>. You must use `sudo` for the installation step to complete.
 
+The source build applies the Qt fontconfig fallback fix from `qt/patches`.
+For a prebuilt Qt toolkit, use Qt 6.11.3 or later with the upstream fix
+for fallback fonts that have no charset. Use a fresh build directory when
+changing Qt versions so CMake resolves the new toolkit.
+
 #### Build the AppImage
 
 ```sh
