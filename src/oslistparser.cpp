@@ -7,7 +7,6 @@
  */
 
 #include "oslistparser.h"
-#include "config.h"
 
 #include <QJsonDocument>
 #include <QJsonValue>
@@ -128,13 +127,7 @@ namespace {
 
 void routeIcon(QJsonObject &entry)
 {
-    // The registry's factory images use the bundled TrustDome artwork.
-    static const QString firmwareBase = QUrl(QLatin1String(OSLIST_URL))
-        .adjusted(QUrl::RemoveFilename).toString();
-    const QString url = entry.value("url").toString();
-    if (url.startsWith(firmwareBase) && url.endsWith(QLatin1String("/factory.img.gz")))
-        entry["icon"] = QStringLiteral("qrc:/icons/trustdome-firmware.png");
-    else if (entry.contains("icon"))
+    if (entry.contains("icon"))
         entry["icon"] = iconSourceFor(entry["icon"].toString());
 }
 
@@ -346,6 +339,11 @@ QString sanitizeIconSource(const QString &raw)
 
 QString iconSourceFor(const QString &raw)
 {
+    // The TrustDome catalog assigns this icon to both gateways and firmware.
+    // Use the bundled transparent artwork so it follows the row background.
+    if (raw == QLatin1String("https://www.trustdome.it/favicon.png"))
+        return QStringLiteral("qrc:/icons/trustdome-gateway-logo.png");
+
     const QString sanitized = sanitizeIconSource(raw);
     if (sanitized.isEmpty())
         return sanitized;

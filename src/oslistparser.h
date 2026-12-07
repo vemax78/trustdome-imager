@@ -61,8 +61,8 @@ QString sanitizeIconSource(const QString &raw);
 
 // sanitizeIconSource(), then the routing every caller used to repeat: a
 // remote icon becomes an "image://icons/" source so it is fetched by
-// IconMultiFetcher rather than by Qt Quick. Returns an empty string for
-// anything the sanitiser rejects.
+// IconMultiFetcher rather than by Qt Quick. The TrustDome icon uses bundled
+// transparent artwork. Returns an empty string for anything the sanitiser rejects.
 QString iconSourceFor(const QString &raw);
 
 // A byte count out of the OS list, or nothing.

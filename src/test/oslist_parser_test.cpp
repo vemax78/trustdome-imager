@@ -463,8 +463,10 @@ TEST_CASE("Only web downloads appear as firmware images", "[oslist]")
     CHECK(namesOf(subitemsOf(parsed[1])) == QStringList{"Nested firmware"});
 }
 
-TEST_CASE("TrustDome firmware uses the bundled brand icon", "[oslist][icon]")
+TEST_CASE("The TrustDome catalog icon uses the bundled transparent logo", "[oslist][icon]")
 {
+    const auto logo = QStringLiteral("qrc:/icons/trustdome-gateway-logo.png");
+    CHECK(oslist::iconSourceFor("https://www.trustdome.it/favicon.png") == logo);
     const auto root = objFromJson(R"({
         "os_list": [
             {"name": "TrustDome Gateway", "url": "https://registry.trustdome.it/firmware/rpi5/release/factory.img.gz",
@@ -475,7 +477,7 @@ TEST_CASE("TrustDome firmware uses the bundled brand icon", "[oslist][icon]")
     })");
     const auto parsed = oslist::parseOSJson(root);
     REQUIRE(parsed.size() == 2);
-    CHECK(parsed[0].toObject()["icon"].toString() == "qrc:/icons/trustdome-firmware.png");
+    CHECK(parsed[0].toObject()["icon"].toString() == logo);
     CHECK(parsed[1].toObject()["icon"].toString() == "image://icons/https://example.com/firmware.png");
 }
 
