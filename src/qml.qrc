@@ -9,6 +9,8 @@
         <file>sounds/chime.wav</file>
         <file>icons/rpi-imager.ico</file>
         <file>icons/trustdome-imager.png</file>
+        <file>icons/trustdome-sidebar.png</file>
+        <file>icons/trustdome-firmware.png</file>
     </qresource>
 
     <!-- Resources used by QML: -->

@@ -172,14 +172,13 @@ TestCase {
     function osList() {
         const l = findChild(step, "osList")
         verify(l, "found the operating system list")
-        tryVerify(function() { return l.count >= 2 }, 5000,
+        tryVerify(function() { return l.count > 0 }, 5000,
                   "the list has rows to click; count is " + l.count)
         waitForRendering(step)
         return l
     }
 
-    // Rows by name, not by position: the model appends "Erase" and "Use
-    // custom" of its own, and a repository is free to be sorted.
+    // Find rows by name because the repository can order them differently.
     function rowNamed(l, wanted) {
         for (let i = 0; i < l.count; i++) {
             const item = l.itemAtIndex(i)
@@ -261,11 +260,8 @@ TestCase {
     // -- The list arriving while the step is open --------------------------
 
     function test_an_os_list_arriving_while_the_step_is_open_fills_it() {
-        // The case the two-click bug lived in. The step is on screen, the
-        // model holds only "Erase" and "Use custom", and the real list lands
-        // underneath the user. What has to happen is that the new entries
-        // appear; what must not happen is the list being thrown away and
-        // rebuilt, which is what swallowed the click.
+        // A newer catalog must replace the visible entries and be ready
+        // to accept a click as soon as its rows appear.
         const l = osList()
         const before = l.count
 

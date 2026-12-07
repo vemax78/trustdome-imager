@@ -444,6 +444,41 @@ TEST_CASE("An empty icon stays empty", "[oslist][icon]")
     CHECK(oslist::sanitizeIconSource("").isEmpty());
 }
 
+TEST_CASE("Only web downloads appear as firmware images", "[oslist]")
+{
+    const auto parsed = oslist::parseOSJson(objFromJson(R"({
+        "os_list": [
+            {"name": "Erase", "url": "internal://format"},
+            {"name": "Custom", "url": "internal://custom"},
+            {"name": "Local image", "url": "file:///tmp/firmware.img"},
+            {"name": "Bad URL", "url": "https:///firmware.img"},
+            {"name": "Firmware", "url": "https://example.com/firmware.img"},
+            {"name": "Category", "subitems": [
+                {"name": "Nested local", "url": "file:///tmp/nested.img"},
+                {"name": "Nested firmware", "url": "http://example.com/nested.img"}
+            ]}
+        ]
+    })"));
+    REQUIRE(namesOf(parsed) == QStringList{"Firmware", "Category"});
+    CHECK(namesOf(subitemsOf(parsed[1])) == QStringList{"Nested firmware"});
+}
+
+TEST_CASE("TrustDome firmware uses the bundled brand icon", "[oslist][icon]")
+{
+    const auto root = objFromJson(R"({
+        "os_list": [
+            {"name": "TrustDome Gateway", "url": "https://registry.trustdome.it/firmware/rpi5/release/factory.img.gz",
+             "icon": "https://www.trustdome.it/favicon.png"},
+            {"name": "External image", "url": "https://registry.trustdome.it.example.com/firmware/rpi5/release/factory.img.gz",
+             "icon": "https://example.com/firmware.png"}
+        ]
+    })");
+    const auto parsed = oslist::parseOSJson(root);
+    REQUIRE(parsed.size() == 2);
+    CHECK(parsed[0].toObject()["icon"].toString() == "qrc:/icons/trustdome-firmware.png");
+    CHECK(parsed[1].toObject()["icon"].toString() == "image://icons/https://example.com/firmware.png");
+}
+
 TEST_CASE("qrc and local file icons are allowed", "[oslist][icon]")
 {
     CHECK(oslist::sanitizeIconSource("qrc:/icons/ubuntu.png") == "qrc:/icons/ubuntu.png");

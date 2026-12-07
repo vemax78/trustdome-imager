@@ -130,6 +130,13 @@ TestCase {
     // Make advancing possible, so a case that does not advance is saying
     // something about the row rather than about the button being disabled.
     function allowAdvance() {
+        if (step.oslist.count === 0) {
+            usedOwnList = true
+            const repo = TestFiles.write("os-selection.json", JSON.stringify({ os_list: [anOs] }))
+            verify(repo !== "")
+            ImageWriterSingleton.refreshOsListFrom(repo)
+            tryVerify(function () { return step.oslist.count === 1 })
+        }
         step.oslist.currentIndex = 0
         fakeContainer.selectedOsName = "Raspberry Pi OS (64-bit)"
         tryVerify(function () { return step.nextButtonEnabled }, 3000,
@@ -223,51 +230,32 @@ TestCase {
         compare(advanced.count, 0)
         compare(step.categorySelected, "", "and nothing was descended into")
     }
-    // ── Changing your mind about a custom image ───────────────────────
-    //
-    // "Use custom" opens a file picker, and the way out of it is Cancel.
-    // Nothing is supposed to happen: the OS already chosen stays chosen, and
-    // the customisation that OS supports stays available.
-    //
-    // Worth stating, because accepting is destructive here by design -- a
-    // custom image cannot carry customisation, so choosing one throws the
-    // staged Wi-Fi, user account and SSH settings away. A cancel that fell
-    // through to the same handler would do all of that for a user who
-    // pressed Cancel, and nothing would say so.
+    function test_non_downloadable_source_cannot_be_selected_data() {
+        return [
+            { tag: "erase", url: "internal://format" },
+            { tag: "custom", url: "internal://custom" },
+            { tag: "local file", url: "file:///tmp/other.img" }
+        ]
+    }
 
-    function test_cancelling_the_image_picker_changes_nothing() {
-        fakeContainer.selectedOsName = "Raspberry Pi OS (64-bit)"
-        fakeContainer.customizationSupported = true
-        fakeContainer.wifiConfigured = true
+    function test_non_downloadable_source_cannot_be_selected(data) {
+        allowAdvance()
+        const rejected = Object.assign({}, anOs, { name: "Rejected", url: data.url })
+        step.handleOSSelection(rejected, true, false)
+        wait(100)
+        compare(fakeContainer.selectedOsName, anOs.name)
+        compare(advanced.count, 0)
+    }
 
-        const picker = step.customImageFileDialog
-        verify(picker, "the step carries the image picker")
-        picker.open()
-        tryVerify(function () { return picker.opened }, 3000,
-                  "the picker came up")
-
-        // Browsed to a file and then thought better of it, which is the
-        // case that matters: with nothing highlighted there is nothing a
-        // fall-through could pick up.
-        const decoy = TestFiles.write("cancelled-choice.img", "not an image")
-        verify(decoy !== "", "wrote a file for the picker to be pointing at")
-        picker.selectedFile = decoy
-
-        const cancel = findChild(picker, "fileDialogCancelButton")
-        verify(cancel, "the picker offers a way out")
-        // Emitted rather than clicked: the picker is a Popup, and the
-        // offscreen harness does not deliver synthesised presses into one.
-        cancel.clicked()
-
-        tryVerify(function () { return !picker.visible }, 3000,
-                  "the picker closed")
-
-        compare(fakeContainer.selectedOsName, "Raspberry Pi OS (64-bit)",
-                "the OS already chosen is still chosen")
-        verify(fakeContainer.customizationSupported,
-               "and it still advertises customisation")
-        verify(fakeContainer.wifiConfigured,
-               "so the staged settings are still there")
+    function test_empty_catalog_clears_the_firmware_list() {
+        allowAdvance()
+        usedOwnList = true
+        const repo = TestFiles.write("empty-firmware-catalog.json", '{"os_list":[]}')
+        verify(repo !== "")
+        ImageWriterSingleton.refreshOsListFrom(repo)
+        tryVerify(function () { return !step.osListUnavailable && step.oslist.count === 0 })
+        verify(!step.nextButtonEnabled)
+        verify(findChild(step, "osListRetryButton").visible)
     }
 
     // -----------------------------------------------------------------
@@ -292,8 +280,7 @@ TestCase {
         // Both are refused upstream and arrive as nought -- and nought is
         // also what an absent field gives. Either way the row has no figure,
         // and "Online - 0 B download" tells the user the download is
-        // nothing. The local-file branch beside it already omits an unknown
-        // size rather than assert one.
+        // nothing.
         const list = JSON.stringify({ os_list: [
             { name: "declared badly", description: "size the list made up",
               url: "https://example.invalid/bad.img.xz",

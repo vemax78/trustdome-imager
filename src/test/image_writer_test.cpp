@@ -1158,8 +1158,6 @@ TEST_CASE("A failed refresh keeps the list already on screen",
         QByteArrayLiteral("{\"os_list\":[{\"name\":\"Already here\","
                           "\"description\":\"d\",\"url\":\"\",\"icon\":\"\"}]}"),
         writer.osListUrl(), writer.osListUrl());
-    // What the screen is showing, built-in "Erase" and "Use custom" entries
-    // and all.
     const QJsonArray before = writer.getFilteredOSlistDocument().object()
                                   .value(QStringLiteral("os_list")).toArray();
     REQUIRE_FALSE(before.isEmpty());
@@ -2015,8 +2013,7 @@ TEST_CASE("A list nested past the limit loses the part below it, not the app",
     INFO("offered: " << top.join(QStringLiteral(", ")).toStdString());
 
     CHECK_FALSE(top.contains(QStringLiteral("Level 1")));
-    CHECK(top.contains(QStringLiteral("Erase")));
-    CHECK(top.contains(QStringLiteral("Use custom")));
+    CHECK(top.isEmpty());
 }
 
 TEST_CASE("A list nested past the limit leaves the rest of the list alone",
@@ -2049,17 +2046,13 @@ TEST_CASE("A list nested past the limit leaves the rest of the list alone",
     CHECK_FALSE(top.contains(QStringLiteral("D1")));
 }
 
-TEST_CASE("The built-in entries survive filtering", "[imagewriter][oslist]")
+TEST_CASE("A board with no matching firmware has an empty list", "[imagewriter][oslist]")
 {
-    // Erase and the custom-image entry are appended after filtering, so no
-    // combination of tags can leave the user without them.
     FeedableImageWriter writer;
     writer.feedOsList(taggedOsList());
     writer.setHWFilterList(QJsonArray{QStringLiteral("no-such-board")}, false);
 
-    const QStringList names = namesIn(writer.getFilteredOSlistDocument());
-    INFO("offered: " << names.join(QStringLiteral(", ")).toStdString());
-    CHECK_FALSE(names.isEmpty());
+    CHECK(namesIn(writer.getFilteredOSlistDocument()).isEmpty());
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -3241,8 +3234,6 @@ TEST_CASE("A repository naming an unusable sub-list URL still gives a chooser",
     INFO("offered: " << names.join(QStringLiteral(", ")).toStdString());
 
     CHECK(names.contains(QStringLiteral("Good image")));
-    CHECK(names.contains(QStringLiteral("Erase")));
-    CHECK(names.contains(QStringLiteral("Use custom")));
 }
 
 TEST_CASE("A sub-list spliced into a deeply nested category does not run away",
@@ -3276,7 +3267,6 @@ TEST_CASE("A sub-list spliced into a deeply nested category does not run away",
     INFO("offered: " << names.join(QStringLiteral(", ")).toStdString());
     // The entry beside the deep one is unaffected.
     CHECK(names.contains(QStringLiteral("Shallow")));
-    CHECK(names.contains(QStringLiteral("Erase")));
 }
 
 TEST_CASE("A sub-list for a URL nobody asked for changes nothing",
@@ -4502,17 +4492,14 @@ TEST_CASE("A local manifest that is not there changes nothing",
 // When the OS list cannot be fetched
 // ══════════════════════════════════════════════════════════════
 
-TEST_CASE("A failed OS list fetch still leaves a usable chooser",
+TEST_CASE("A failed OS list fetch leaves the firmware chooser empty",
           "[imagewriter][oslist]")
 {
-    // Offline, or the repository is down. The chooser must still offer the
-    // built-in entries rather than coming up empty with no explanation.
     FeedableImageWriter w;
     w.reportOsListFailure(QStringLiteral("Could not resolve host"));
 
-    const QStringList names = namesIn(w.getFilteredOSlistDocument());
-    INFO("offered: " << names.join(QStringLiteral(", ")).toStdString());
-    CHECK_FALSE(names.isEmpty());
+    CHECK(w.isOsListUnavailable());
+    CHECK(namesIn(w.getFilteredOSlistDocument()).isEmpty());
 }
 
 TEST_CASE("A failed fetch does not discard a list already loaded",
@@ -5148,34 +5135,19 @@ TEST_CASE("A fetched OS list reaches the chooser", "[imagewriter][oslist]")
     CHECK(names.contains(QStringLiteral("Raspberry Pi OS Lite (64-bit)")));
 }
 
-TEST_CASE("The chooser always offers Erase and Use custom", "[imagewriter][oslist]")
+TEST_CASE("The chooser has no firmware before the repository is fetched", "[imagewriter][oslist]")
 {
-    ImageWriter w(nullptr);
-    // Before any fetch: the two built-in entries are appended regardless, so
-    // a user with no network can still format a card or pick their own file.
-    const QJsonDocument doc = w.getFilteredOSlistDocument();
-
-    QStringList urls;
-    for (const QJsonValue &v : doc.object().value(QStringLiteral("os_list")).toArray())
-        urls << v.toObject().value(QStringLiteral("url")).toString();
-
-    CHECK(urls.contains(QStringLiteral("internal://format")));
-    CHECK(urls.contains(QStringLiteral("internal://custom")));
+    ImageWriter writer(nullptr);
+    CHECK(osNamesIn(writer.getFilteredOSlistDocument()).isEmpty());
 }
 
-TEST_CASE("The built-in entries survive a fetched list", "[imagewriter][oslist]")
+TEST_CASE("Only the fetched entries are available to the chooser", "[imagewriter][oslist]")
 {
     OsListDir dir;
-    ImageWriter w(nullptr);
-    REQUIRE(fetchOsList(w, dir.put(QStringLiteral("list.json"), oneOsList())).prepared);
-
-    QStringList urls;
-    for (const QJsonValue &v : w.getFilteredOSlistDocument().object()
-                                   .value(QStringLiteral("os_list")).toArray())
-        urls << v.toObject().value(QStringLiteral("url")).toString();
-
-    CHECK(urls.contains(QStringLiteral("internal://format")));
-    CHECK(urls.contains(QStringLiteral("internal://custom")));
+    ImageWriter writer(nullptr);
+    REQUIRE(fetchOsList(writer, dir.put(QStringLiteral("list.json"), oneOsList())).prepared);
+    CHECK(osNamesIn(writer.getFilteredOSlistDocument()) == QStringList{
+        QStringLiteral("Raspberry Pi OS (64-bit)"), QStringLiteral("Raspberry Pi OS Lite (64-bit)")});
 }
 
 TEST_CASE("A sublist is fetched and spliced into its parent", "[imagewriter][oslist]")
@@ -5257,9 +5229,8 @@ TEST_CASE("An OS list with no os_list key yields an empty chooser, not a crash",
 
     fetchOsList(w, dir.put(QStringLiteral("empty.json"), QStringLiteral(R"JSON({"imager":{}})JSON")));
 
-    const QStringList names = osNamesIn(w.getFilteredOSlistDocument());
-    // Only the two built-ins.
-    CHECK(names.size() == 2);
+    CHECK(w.isOsListUnavailable());
+    CHECK(osNamesIn(w.getFilteredOSlistDocument()).isEmpty());
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

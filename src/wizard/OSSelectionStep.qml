@@ -8,8 +8,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Window
-import QtCore
 import "../qmlcomponents"
 
 import RpiImager
@@ -24,15 +22,13 @@ WizardStepBase {
     subtitle: qsTr("Select the firmware release to install on your gateway")
     showNextButton: true
     // Disable Next until a concrete OS has been selected
-    nextButtonEnabled: oslist.currentIndex !== -1 && wizardContainer.selectedOsName.length > 0
+    nextButtonEnabled: !osListUnavailable && oslist.count > 0 && firmwareSelected
+    property bool firmwareSelected: oslist.currentIndex !== -1 && wizardContainer.selectedOsName.length > 0
     
     property alias oslist: oslist
     property alias osswipeview: osswipeview
     property string categorySelected: ""
     property bool modelLoaded: false
-    // Track if a custom local image has been chosen in this step
-    property bool customSelected: false
-    property real customSelectedSize: 0
     
     // Property to trigger cache status re-evaluation when cache changes
     property int cacheStatusVersion: 0
@@ -76,10 +72,10 @@ WizardStepBase {
             root.selectOSitem(modelData, false, fromMouse)
         } else {
             // Regular OS selection
-            root.selectOSitem(modelData, false, fromMouse)
-            
+            const selected = modelData && root.selectOSitem(modelData, false, fromMouse)
+
             // For keyboard selection of concrete OS items, automatically advance to next step
-            if (fromKeyboard && modelData && !root.isOSsublist(modelData)) {
+            if (fromKeyboard && selected) {
                 // Use Qt.callLater to ensure the OS selection completes first
                 Qt.callLater(function() {
                     if (root.nextButtonEnabled) {
@@ -115,10 +111,8 @@ WizardStepBase {
         // Register the OS list for keyboard navigation
         root.registerFocusGroup("os_list", function(){
             var items = []
-            // The banner's Retry is the only control offered when the fetch
-            // failed, and it sat outside the ring entirely.
-            if (offlineBanner.visible)
-                items.push(retryButton)
+            if (catalogStatus.visible)
+                return [retryButton]
             // Only include the currently active list view
             var currentPage = osswipeview.itemAt(osswipeview.currentIndex)
             items.push(currentPage ? currentPage : oslist)
@@ -132,31 +126,14 @@ WizardStepBase {
     Connections {
         target: ImageWriterSingleton
         function onOsListPrepared() {
-            // If we were showing offline state and now have data, force full reload
-            // (softRefresh only updates existing rows, doesn't add new ones)
-            if (root.osListUnavailable) {
-                // Still unavailable - no point refreshing
-                return
-            }
-            
-            // If model was loaded with just Erase/Use custom (2 items) but now we have more,
-            // we need a full reload, not just softRefresh
-            var needsFullReload = !root.modelLoaded || (root.osmodel && root.osmodel.rowCount() <= 2)
-            
-            if (needsFullReload) {
-                root.modelLoaded = false  // Reset so handler does full reload
-                onOsListPreparedHandler()
-            } else if (root.osmodel && typeof root.osmodel.softRefresh === "function") {
-                // Just updating existing data (e.g., sublist loaded)
-                root.osmodel.softRefresh()
-            }
+            onOsListPreparedHandler()
         }
         function onOsListUnavailableChanged() {
-            // When transitioning from unavailable to available, force a full reload
-            if (!root.osListUnavailable && root.osmodel) {
+            if (root.osListUnavailable) {
                 root.modelLoaded = false
-                onOsListPreparedHandler()
+                root.firmwareSelected = false
             }
+            onOsListPreparedHandler()
         }
         function onHwFilterChanged() {
             // Hardware filter changed (device selected) - reload OS list to apply new filter
@@ -164,74 +141,8 @@ WizardStepBase {
                 root.osmodel.reload()
             }
         }
-        // Handle native file selection for "Use custom"
-        function onFileSelected(fileUrl, purpose) {
-            // The dialog is shared and its result is broadcast, so a
-            // selection made for something else -- the custom repository
-            // file, chosen from the options dialog while this step is the
-            // one on screen -- is not a custom image. Taking it as one
-            // replaced the chosen OS with a repository json file and threw
-            // away the user's staged customisation with it.
-            if (purpose !== "customImage")
-                return
-            // Ensure ImageWriter src is set to the chosen file explicitly
-            ImageWriterSingleton.setSrc(fileUrl)
-            // OS swapped — drop any stale org-minted auth key so it
-            // doesn't end up baked into the new image.
-            if (typeof ImageWriterSingleton.discardOrgMintedConnectToken === "function")
-                ImageWriterSingleton.discardOrgMintedConnectToken()
-            // Update selected OS name to the chosen file name
-            root.wizardContainer.selectedOsName = ImageWriterSingleton.srcFileName()
-            root.wizardContainer.customizationSupported = ImageWriterSingleton.imageSupportsCustomization()
-            root.wizardContainer.userRequired = ImageWriterSingleton.imageRequiresUser()
-            // For custom images, customization is not supported; clear any staged flags
-            if (!root.wizardContainer.customizationSupported) {
-                root.wizardContainer.hostnameConfigured = false
-                root.wizardContainer.localeConfigured = false
-                root.wizardContainer.userConfigured = false
-                root.wizardContainer.wifiConfigured = false
-                root.wizardContainer.sshEnabled = false
-                root.wizardContainer.piConnectEnabled = false
-                root.wizardContainer.piConnectAvailable = false
-                root.wizardContainer.secureBootAvailable = ImageWriterSingleton.isSecureBootForcedByCliFlag() || ImageWriterSingleton.getDebugForceSecureBoot()
-            }
-            root.customSelected = true
-            root.customSelectedSize = ImageWriterSingleton.getSelectedSourceSize()
-            root.nextButtonEnabled = true
-            
-            // Scroll back to the "Use custom" option so user can see their selection
-            Qt.callLater(function() {
-                if (oslist && oslist.model) {
-                    // Find the "Use custom" item (url === "internal://custom")
-                    for (var i = 0; i < oslist.count; i++) {
-                        var itemData = oslist.getModelData(i)
-                        if (itemData && itemData.url === "internal://custom") {
-                            oslist.currentIndex = i
-                            oslist.positionViewAtIndex(i, ListView.Center)
-                            break
-                        }
-                    }
-                }
-            })
-        }
     }
 
-    // Fallback custom FileDialog (styled) when native dialogs are unavailable
-    // Exposed via property alias for callsite access
-    property alias customImageFileDialog: customImageFileDialog
-    ImFileDialog {
-        id: customImageFileDialog
-        parent: root.wizardContainer && root.wizardContainer.overlayRootRef ? root.wizardContainer.overlayRootRef : (root.Window.window ? root.Window.window.overlayRootItem : null)
-        anchors.centerIn: parent
-        nameFilters: CommonStrings.imageFiltersList
-        onAccepted: {
-            ImageWriterSingleton.acceptCustomImageFromQml(selectedFile)
-        }
-        onRejected: {
-            // No-op; user cancelled
-        }
-    }
-    
     // No-op (previous auto-focus/auto-select logic removed to avoid stealing click timing)
     function _focusFirstItemInCurrentView() {}
     
@@ -259,16 +170,14 @@ WizardStepBase {
         anchors.fill: parent
         spacing: 0
         
-        // Offline banner (shown when OS list fetch failed)
+        // Explain an unavailable or empty firmware catalog.
         Rectangle {
-            id: offlineBanner
+            id: catalogStatus
             objectName: "osListOfflineBanner"
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? bannerContent.implicitHeight + Style.spacingMedium * 2 : 0
-            visible: root.osListUnavailable
-            // The ring is composed once and asked again only when something
-            // says so. Appearing or going is exactly such a moment.
-            onVisibleChanged: root.rebuildFocusOrder()
+            visible: root.osListUnavailable || oslist.count === 0
+            onVisibleChanged: root.requestFocusRebuild()
             color: Style.titleBackgroundColor
             
             RowLayout {
@@ -288,7 +197,9 @@ WizardStepBase {
                 }
                 
                 Text {
-                    text: qsTr("Unable to download OS list. You can still use a local image file.")
+                    text: root.osListUnavailable
+                          ? qsTr("Unable to download the firmware catalog. Check your connection and try again.")
+                          : qsTr("No firmware is available for this gateway model.")
                     font.pointSize: Style.fontSizeDescription
                     font.family: Style.fontFamily
                     color: Style.formLabelColor
@@ -302,7 +213,7 @@ WizardStepBase {
                     id: retryButton
                     objectName: "osListRetryButton"
                     text: qsTr("Retry")
-                    accessibleDescription: qsTr("Retry downloading the OS list")
+                    accessibleDescription: qsTr("Retry downloading the firmware catalog")
                     onClicked: {
                         ImageWriterSingleton.beginOSListFetch()
                     }
@@ -321,6 +232,7 @@ WizardStepBase {
                 objectName: "osCategorySwipeView"
                 anchors.fill: parent
                 interactive: false
+                visible: !root.osListUnavailable && oslist.count > 0
                 clip: true
                 focus: false  // Don't let SwipeView steal focus from its children
                 activeFocusOnTab: false
@@ -573,7 +485,7 @@ WizardStepBase {
                             wrapMode: Text.WordWrap
                             Accessible.ignored: true
                         }
-                        // Cache/local/online status line
+                        // Download or cache status
                         Text {
                             textFormat: Text.PlainText
                             Layout.fillWidth: true
@@ -581,32 +493,13 @@ WizardStepBase {
                             color: Style.textMetadataColor
                             font.pointSize: Style.fontSizeSmall
                             font.family: Style.fontFamily
-                            // Hide for custom until a file is chosen; otherwise show status
-                            visible: (typeof(delegateItem.url) === "string" && delegateItem.url !== "internal://custom" && delegateItem.url !== "internal://format")
-                                     || (typeof(delegateItem.url) === "string" && delegateItem.url === "internal://custom" && root.customSelected)
-                            text:
-                                (typeof(delegateItem.url) === "string" && delegateItem.url === "internal://custom")
-                                ? (function(){
-                                    var sz = root.customSelected ? root.customSelectedSize : 0;
-                                    return sz > 0 ? qsTr("Local - %1").arg(ImageWriterSingleton.formatSize(sz)) : "";
-                                  })()
-                                : (!delegateItem.url ? "" :
-                                  ((typeof(delegateItem.extract_sha256) !== "undefined" && 
-                                    root.cacheStatusVersion >= 0 && // Force re-evaluation when cache status changes
-                                    ImageWriterSingleton.isCached(delegateItem.url, delegateItem.extract_sha256))
-                                    ? qsTr("Cached on your computer")
-                                    : (delegateItem.url.startsWith("file://")
-                                       ? qsTr("Local file")
-                                       // No figure when there is none to
-                                       // give. A repository that declares an
-                                       // unusable size leaves nought here,
-                                       // and "Online - 0 B download" states
-                                       // something untrue -- the local
-                                       // branch above already omits an
-                                       // unknown size rather than assert one.
-                                       : (delegateItem.image_download_size > 0
-                                          ? qsTr("Online - %1 download").arg(ImageWriterSingleton.formatSize(delegateItem.image_download_size))
-                                          : qsTr("Online")))))
+                            visible: delegateItem.url.length > 0
+                            text: !visible ? ""
+                                : root.cacheStatusVersion >= 0 && ImageWriterSingleton.isCached(delegateItem.url, delegateItem.extract_sha256)
+                                ? qsTr("Cached on your computer")
+                                : delegateItem.image_download_size > 0
+                                  ? qsTr("Online - %1 download").arg(ImageWriterSingleton.formatSize(delegateItem.image_download_size))
+                                  : qsTr("Online")
                             Accessible.ignored: true
                         }
                         
@@ -794,7 +687,6 @@ WizardStepBase {
             var lm = newSublist()
             populateSublistInto(lm, model)
             // Navigate to sublist
-            var nextView = osswipeview.itemAt(osswipeview.currentIndex+1)
             osswipeview.incrementCurrentIndex()
             // Ensure focus is on the new view and select first item for navigation consistency
             _focusFirstItemInCurrentView()
@@ -812,155 +704,91 @@ WizardStepBase {
             // Back button - just navigate back without setting any OS selection
             osswipeview.decrementCurrentIndex()
             categorySelected = ""
-        } else {
-            // Select this OS - explicit branching for clarity
-            if (typeof(model.url) === "string" && model.url === "internal://custom") {
-                // Use custom: open native file selector if available, otherwise fall back to QML FileDialog
-                // Don't clear selectedOsName or customSelected here - only update them when user actually selects a file
-                // Changing these properties causes delegate height changes and scroll position resets
-                root.nextButtonEnabled = false
-                if (ImageWriterSingleton.nativeFileDialogAvailable()) {
-                    // Defer opening the native dialog until after the current event completes
-                    Qt.callLater(function() {
-                        ImageWriterSingleton.openFileDialog(
-                            qsTr("Select image"),
-                            CommonStrings.imageFiltersString,
-                            "customImage")
-                    })
-                } else if (root.hasOwnProperty("customImageFileDialog")) {
-                    // Ensure reasonable defaults
-                    customImageFileDialog.dialogTitle = qsTr("Select image")
-                    customImageFileDialog.nameFilters = CommonStrings.imageFiltersList
-                    // Default to Downloads. writableLocation() already returns a
-                    // platform-correct file:// URL, so use it directly.
-                    var dl = String(StandardPaths.writableLocation(StandardPaths.DownloadLocation))
-                    if (dl.length > 0) {
-                        customImageFileDialog.currentFolder = dl
-                        customImageFileDialog.folder = dl
-                    }
-                    customImageFileDialog.open()
-                } else {
-                    console.warn("OSSelectionStep: No FileDialog fallback available")
-                }
-            } else if (typeof(model.url) === "string" && model.url === "internal://format") {
-                // Erase/format flow
-                ImageWriterSingleton.setSrc(
-                    model.url,
-                    model.image_download_size,
-                    model.extract_size,
-                    typeof(model.extract_sha256) != "undefined" ? model.extract_sha256 : "",
-                    typeof(model.contains_multiple_files) != "undefined" ? model.contains_multiple_files : false,
-                    categorySelected,
-                    model.name,
-                    typeof(model.init_format) != "undefined" ? model.init_format : ""
-                )
-                ImageWriterSingleton.setSWCapabilitiesList("[]")
+        } else if (typeof(model.url) === "string" && ImageWriterSingleton.isHttpUrl(model.url)) {
+            ImageWriterSingleton.setSrc(
+                model.url,
+                model.image_download_size,
+                model.extract_size,
+                typeof(model.extract_sha256) != "undefined" ? model.extract_sha256 : "",
+                typeof(model.contains_multiple_files) != "undefined" ? model.contains_multiple_files : false,
+                categorySelected,
+                model.name,
+                typeof(model.init_format) != "undefined" ? model.init_format : "",
+                typeof(model.release_date) != "undefined" ? model.release_date : "",
+                typeof(model.bmap_url) != "undefined" ? model.bmap_url : ""
+            )
+            ImageWriterSingleton.setSWCapabilitiesList(model.capabilities)
 
-                root.wizardContainer.selectedOsName = model.name
-                root.wizardContainer.customizationSupported = ImageWriterSingleton.imageSupportsCustomization()
-                root.wizardContainer.piConnectAvailable = false
-                root.wizardContainer.secureBootAvailable = ImageWriterSingleton.isSecureBootForcedByCliFlag() || ImageWriterSingleton.getDebugForceSecureBoot()
-                root.wizardContainer.passwordlessSudoAvailable = false
-                root.wizardContainer.userRequired = false
-                root.wizardContainer.ccRpiAvailable = false
-                root.wizardContainer.ifAndFeaturesAvailable = false
-                root.nextButtonEnabled = true
-                if (fromMouse) {
-                    Qt.callLater(function() { _highlightMatchingEntryInCurrentView(model) })
-                }
-            } else if (typeof(model.url) !== "string" || model.url === "") {
-                // An entry with no url is not something to select. setSrc()
-                // takes a QUrl, and handing it undefined throws part-way
-                // through this branch: the source is never set, but neither
-                // is the name or the next button, so the wizard is left
-                // describing a selection it does not hold.
-                console.warn("OSSelectionStep: entry has no url, ignoring")
+            root.wizardContainer.selectedOsName = model.name
+            root.wizardContainer.customizationSupported = ImageWriterSingleton.imageSupportsCustomization()
+            root.wizardContainer.piConnectAvailable = ImageWriterSingleton.checkSWCapability("rpi_connect")
+            root.wizardContainer.secureBootAvailable = ImageWriterSingleton.checkSWCapability("secure_boot") || ImageWriterSingleton.isSecureBootForcedByCliFlag() || ImageWriterSingleton.getDebugForceSecureBoot()
+            root.wizardContainer.passwordlessSudoAvailable = ImageWriterSingleton.checkSWCapability("passwordless_sudo")
+            root.wizardContainer.userRequired = ImageWriterSingleton.imageRequiresUser()
+            root.wizardContainer.ccRpiAvailable = ImageWriterSingleton.imageSupportsCcRpi()
+
+            // Check if any interface/feature capabilities are available (requires both HW and SW support).
+            // Gated on the OS being able to apply the toggles at all: cloud-init via cc_raspberry_pi,
+            // or rpi-preseed natively via raspi-config.
+            if (ImageWriterSingleton.imageSupportsInterfaceCustomisation()) {
+                var hasAnyIfFeatures = ImageWriterSingleton.checkHWAndSWCapability("i2c") ||
+                                       ImageWriterSingleton.checkHWAndSWCapability("spi") ||
+                                       ImageWriterSingleton.checkHWAndSWCapability("onewire") ||
+                                       ImageWriterSingleton.checkHWAndSWCapability("serial") ||
+                                       ImageWriterSingleton.checkHWAndSWCapability("usb_otg")
+                root.wizardContainer.ifAndFeaturesAvailable = hasAnyIfFeatures
             } else {
-                // Normal OS selection
-                ImageWriterSingleton.setSrc(
-                    model.url,
-                    model.image_download_size,
-                    model.extract_size,
-                    typeof(model.extract_sha256) != "undefined" ? model.extract_sha256 : "",
-                    typeof(model.contains_multiple_files) != "undefined" ? model.contains_multiple_files : false,
-                    categorySelected,
-                    model.name,
-                    typeof(model.init_format) != "undefined" ? model.init_format : "",
-                    typeof(model.release_date) != "undefined" ? model.release_date : "",
-                    typeof(model.bmap_url) != "undefined" ? model.bmap_url : ""
-                )
-                ImageWriterSingleton.setSWCapabilitiesList(model.capabilities)
-
-                root.wizardContainer.selectedOsName = model.name
-                root.wizardContainer.customizationSupported = ImageWriterSingleton.imageSupportsCustomization()
-                root.wizardContainer.piConnectAvailable = ImageWriterSingleton.checkSWCapability("rpi_connect")
-                root.wizardContainer.secureBootAvailable = ImageWriterSingleton.checkSWCapability("secure_boot") || ImageWriterSingleton.isSecureBootForcedByCliFlag() || ImageWriterSingleton.getDebugForceSecureBoot()
-                root.wizardContainer.passwordlessSudoAvailable = ImageWriterSingleton.checkSWCapability("passwordless_sudo")
-                root.wizardContainer.userRequired = ImageWriterSingleton.imageRequiresUser()
-                root.wizardContainer.ccRpiAvailable = ImageWriterSingleton.imageSupportsCcRpi()
-                
-                // Check if any interface/feature capabilities are available (requires both HW and SW support).
-                // Gated on the OS being able to apply the toggles at all: cloud-init via cc_raspberry_pi,
-                // or rpi-preseed natively via raspi-config.
-                if (ImageWriterSingleton.imageSupportsInterfaceCustomisation()) {
-                    var hasAnyIfFeatures = ImageWriterSingleton.checkHWAndSWCapability("i2c") ||
-                                           ImageWriterSingleton.checkHWAndSWCapability("spi") ||
-                                           ImageWriterSingleton.checkHWAndSWCapability("onewire") ||
-                                           ImageWriterSingleton.checkHWAndSWCapability("serial") ||
-                                           ImageWriterSingleton.checkHWAndSWCapability("usb_otg")
-                    root.wizardContainer.ifAndFeaturesAvailable = hasAnyIfFeatures
-                } else {
-                    root.wizardContainer.ifAndFeaturesAvailable = false
-                }
-                
-                // Clean up incompatible settings from customizationSettings based on OS capabilities
-                if (!root.wizardContainer.piConnectAvailable) {
-                    delete root.wizardContainer.customizationSettings.piConnectEnabled
-                    root.wizardContainer.piConnectEnabled = false
-                }
-                // Drop any auth key minted for the previously-selected
-                // OS — leaving a stale org credential bound to a fresh
-                // image is a leak we'd rather not ship.
-                if (typeof ImageWriterSingleton.discardOrgMintedConnectToken === "function")
-                    ImageWriterSingleton.discardOrgMintedConnectToken()
-                if (!root.wizardContainer.secureBootAvailable) {
-                    delete root.wizardContainer.customizationSettings.secureBootEnabled
-                    root.wizardContainer.secureBootEnabled = false
-                }
-                if (!root.wizardContainer.passwordlessSudoAvailable) {
-                    delete root.wizardContainer.customizationSettings.passwordlessSudo
-                }
-                // Interface/feature settings are capability-dependent and never
-                // persisted, but older versions may have saved them.  Scrub any
-                // stale values from persistent storage and from the runtime map
-                // so they cannot leak into an image that doesn't advertise the
-                // corresponding capability.
-                delete root.wizardContainer.customizationSettings.enableI2C
-                delete root.wizardContainer.customizationSettings.enableSPI
-                delete root.wizardContainer.customizationSettings.enable1Wire
-                delete root.wizardContainer.customizationSettings.enableSerial
-                delete root.wizardContainer.customizationSettings.enableUsbGadget
-                root.wizardContainer.ifI2cEnabled = false
-                root.wizardContainer.ifSpiEnabled = false
-                root.wizardContainer.if1WireEnabled = false
-                root.wizardContainer.ifSerial = "Disabled"
-                root.wizardContainer.featUsbGadgetEnabled = false
-                ImageWriterSingleton.removePersistedCustomisationSetting("enableI2C")
-                ImageWriterSingleton.removePersistedCustomisationSetting("enableSPI")
-                ImageWriterSingleton.removePersistedCustomisationSetting("enable1Wire")
-                ImageWriterSingleton.removePersistedCustomisationSetting("enableSerial")
-                ImageWriterSingleton.removePersistedCustomisationSetting("enableUsbGadget")
-
-                root.customSelected = false
-                root.nextButtonEnabled = true
-                if (fromMouse) {
-                    Qt.callLater(function() { _highlightMatchingEntryInCurrentView(model) })
-                }
+                root.wizardContainer.ifAndFeaturesAvailable = false
             }
-            // Stay on page; user must click Next
+
+            // Clean up incompatible settings from customizationSettings based on OS capabilities
+            if (!root.wizardContainer.piConnectAvailable) {
+                delete root.wizardContainer.customizationSettings.piConnectEnabled
+                root.wizardContainer.piConnectEnabled = false
+            }
+            // Drop any auth key minted for the previously-selected
+            // OS — leaving a stale org credential bound to a fresh
+            // image is a leak we'd rather not ship.
+            if (typeof ImageWriterSingleton.discardOrgMintedConnectToken === "function")
+                ImageWriterSingleton.discardOrgMintedConnectToken()
+            if (!root.wizardContainer.secureBootAvailable) {
+                delete root.wizardContainer.customizationSettings.secureBootEnabled
+                root.wizardContainer.secureBootEnabled = false
+            }
+            if (!root.wizardContainer.passwordlessSudoAvailable) {
+                delete root.wizardContainer.customizationSettings.passwordlessSudo
+            }
+            // Interface/feature settings are capability-dependent and never
+            // persisted, but older versions may have saved them.  Scrub any
+            // stale values from persistent storage and from the runtime map
+            // so they cannot leak into an image that doesn't advertise the
+            // corresponding capability.
+            delete root.wizardContainer.customizationSettings.enableI2C
+            delete root.wizardContainer.customizationSettings.enableSPI
+            delete root.wizardContainer.customizationSettings.enable1Wire
+            delete root.wizardContainer.customizationSettings.enableSerial
+            delete root.wizardContainer.customizationSettings.enableUsbGadget
+            root.wizardContainer.ifI2cEnabled = false
+            root.wizardContainer.ifSpiEnabled = false
+            root.wizardContainer.if1WireEnabled = false
+            root.wizardContainer.ifSerial = "Disabled"
+            root.wizardContainer.featUsbGadgetEnabled = false
+            ImageWriterSingleton.removePersistedCustomisationSetting("enableI2C")
+            ImageWriterSingleton.removePersistedCustomisationSetting("enableSPI")
+            ImageWriterSingleton.removePersistedCustomisationSetting("enable1Wire")
+            ImageWriterSingleton.removePersistedCustomisationSetting("enableSerial")
+            ImageWriterSingleton.removePersistedCustomisationSetting("enableUsbGadget")
+
+            root.firmwareSelected = true
+            if (fromMouse) {
+                Qt.callLater(function() { _highlightMatchingEntryInCurrentView(model) })
+            }
+            return true
         }
+        return false
     }
     
+
     function isOSsublist(model) {
         // Properly handle undefined/null values
         var jsonType = typeof(model.subitems_json)

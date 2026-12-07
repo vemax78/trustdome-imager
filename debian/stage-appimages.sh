@@ -3,7 +3,7 @@
 #
 # AppImages are not part of the quilt orig tarball. Before a binary build,
 # place artifacts in APPIMAGE_DIR (default: package root) under the names
-# expected by debian/*.install, or use the Raspberry_Pi_Imager-* naming
+# expected by debian/*.install, or use the versioned artifact names
 # from create-appimage.sh / create-appimage-cli.sh.
 #
 # Usage:
@@ -117,7 +117,7 @@ link_artifact() {
 stage_desktop() {
 	img_arch=$(deb_arch_to_image_arch "$(target_deb_arch)")
 	canonical="rpi-imager-${img_arch}.AppImage"
-	src=$(resolve_artifact "$canonical" "Raspberry_Pi_Imager-*-desktop-${img_arch}.AppImage")
+	src=$(resolve_artifact "$canonical" "TrustDome_Imager-*-desktop-${img_arch}.AppImage")
 	link_artifact "$canonical" "$src"
 }
 

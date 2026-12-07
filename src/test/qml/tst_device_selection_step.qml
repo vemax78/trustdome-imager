@@ -98,17 +98,12 @@ TestCase {
 
     // -- The state this screen comes up in when there is no network --------
 
-    function test_an_offline_user_is_not_trapped_on_the_first_screen() {
+    function test_an_offline_user_cannot_advance_without_a_gateway() {
         if (!requireNoList())
             return
-        // There is nothing to select, so a Next gated on a selection would
-        // leave no way forward at all -- and a custom image does not need a
-        // device chosen.
-        compare(step.hwlist.count, 0, "no list means nothing to choose from")
-        verify(!step.hasDeviceSelected, "nothing can have been selected")
-        verify(step.nextButtonEnabled,
-               "so Next has to be available anyway, or an offline user cannot "
-               + "reach the custom-image route")
+        compare(step.hwlist.count, 0)
+        verify(!step.hasDeviceSelected)
+        verify(!step.nextButtonEnabled)
     }
 
     function test_the_screen_says_why_it_is_empty_and_offers_a_way_back() {

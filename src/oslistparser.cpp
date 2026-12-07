@@ -7,6 +7,7 @@
  */
 
 #include "oslistparser.h"
+#include "config.h"
 
 #include <QJsonDocument>
 #include <QJsonValue>
@@ -21,6 +22,11 @@
 
 namespace oslist {
 
+bool isWebUrl(const QUrl &url)
+{
+    return url.isValid() && !url.host().isEmpty()
+        && (url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https"));
+}
 
 // Valid init_format values according to schema
 const QStringList VALID_INIT_FORMATS = {
@@ -84,8 +90,8 @@ QJsonArray filterInvalidInitFormats(const QJsonArray &list) {
                 QString name = entry.value(QLatin1String("name")).toString();
                 qWarning() << "OSListModel: Pruning OS entry with no valid subitems:" << name;
             }
-        } else {
-            // Leaf entry with valid init_format
+        } else if (const QString url = entry.value("url").toString();
+                   url.isEmpty() || isWebUrl(QUrl(url))) {
             filtered.append(entry);
         }
     }
@@ -120,14 +126,25 @@ QJsonArray getListForLocale(const QJsonObject &root, const QString &systemLocale
 
 namespace {
 
+void routeIcon(QJsonObject &entry)
+{
+    // The registry's factory images use the bundled TrustDome artwork.
+    static const QString firmwareBase = QUrl(QLatin1String(OSLIST_URL))
+        .adjusted(QUrl::RemoveFilename).toString();
+    const QString url = entry.value("url").toString();
+    if (url.startsWith(firmwareBase) && url.endsWith(QLatin1String("/factory.img.gz")))
+        entry["icon"] = QStringLiteral("qrc:/icons/trustdome-firmware.png");
+    else if (entry.contains("icon"))
+        entry["icon"] = iconSourceFor(entry["icon"].toString());
+}
+
 // Depth matters: OSSelectionStep re-stringifies any deeper "subitems" it
 // finds, so a rule applied only to the first level would leak at the second.
 void routeIcons(QJsonArray &list)
 {
     for (int i = 0; i < list.size(); i++) {
         QJsonObject entry = list[i].toObject();
-        if (entry.contains("icon"))
-            entry["icon"] = iconSourceFor(entry["icon"].toString());
+        routeIcon(entry);
         if (entry.contains("subitems")) {
             QJsonArray nested = entry["subitems"].toArray();
             routeIcons(nested);
@@ -140,14 +157,7 @@ void routeIcons(QJsonArray &list)
 } // namespace
 
 QJsonArray parseOSJson(const QJsonObject &root) {
-    QJsonArray list = getListForLocale(root);
-    if (list.isEmpty()) {
-        qWarning() << Q_FUNC_INFO << "Expected to find os_list key" << root.keys();
-        return {};
-    }
-
-    // Filter out entries with invalid init_format values
-    list = filterInvalidInitFormats(list);
+    QJsonArray list = filterInvalidInitFormats(getListForLocale(root));
 
     // Apply random shuffling to arrays containing 'random' flag
     std::function<void(QJsonArray&)> shuffleIfRandom = [&](QJsonArray &lst) {
@@ -183,6 +193,7 @@ QJsonArray parseOSJson(const QJsonObject &root) {
     // Flatten, since GUI doesn't support a tree model
     for (int i = 0; i < list.size(); i++) {
         QJsonObject entry = list[i].toObject();
+        routeIcon(entry);
         if (entry.contains("subitems")) {
             // Routed here, on the document as the picker will read it.
             // Past this line the subitems are a string OSSelectionStep
@@ -210,8 +221,8 @@ QJsonArray parseOSJson(const QJsonObject &root) {
             QJsonDocument subitemsDoc(routed);
             entry["subitems_json"] = QString::fromUtf8(subitemsDoc.toJson());
             entry.remove("subitems");
-            list[i] = entry;
         }
+        list[i] = entry;
     }
 
     return list;

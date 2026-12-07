@@ -43,14 +43,8 @@ FocusScope {
     property alias nextButtonItem: nextButton
     property alias backButtonItem: backButton
     property alias skipButtonItem: skipButton
-    // Reference to the App Options button from the parent WizardContainer
-    property var appOptionsButton: null
-    onAppOptionsButtonChanged: {
-        // Rebuild navigation when App Options button is connected
-        if (appOptionsButton) {
-            requestFocusRebuild()
-        }
-    }
+    readonly property var sidebarFocusItems: wizardContainer?.sidebarFocusItems ?? []
+    onSidebarFocusItemsChanged: requestFocusRebuild()
 
     // Focus groups: array of { name, order, getItemsFn, enabled }
     property var _focusGroups: []
@@ -339,14 +333,16 @@ FocusScope {
         }
         _focusableItems = items
 
-        // Build complete navigation chain in order: Next -> Back -> Skip -> App Options -> Fields
+        // Build complete navigation chain: navigation buttons, sidebar controls, fields.
         var navigationChain = []
         
         // Add navigation buttons in order (include if visible, regardless of enabled state)
         if (nextButton.visible) navigationChain.push(nextButton)
         if (backButton.visible) navigationChain.push(backButton)
         if (skipButton.visible) navigationChain.push(skipButton)
-        if (appOptionsButton && appOptionsButton.visible) navigationChain.push(appOptionsButton)
+        for (const control of sidebarFocusItems) {
+            if (control.visible) navigationChain.push(control)
+        }
         
         // Add all focusable fields
         for (var i = 0; i < _focusableItems.length; i++) {

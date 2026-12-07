@@ -33,8 +33,14 @@ changing Qt versions so CMake resolves the new toolkit.
 
 ```sh
 ./create-appimage.sh
-./Raspberry_Pi_Imager-*.AppImage
+./TrustDome_Imager-*-desktop-$(uname -m).AppImage
 ```
+
+TrustDome Imager reports its version as `YY.MM.build`. CMake takes the
+local build minute at configuration and encodes it with the same formula
+as the TrustDome client and gateway. Set `SOURCE_DATE_EPOCH` to an agreed
+build instant and use the same local time zone when packaging the same
+release on multiple machines.
 
 ### Windows
 

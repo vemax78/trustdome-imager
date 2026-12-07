@@ -6,6 +6,7 @@
 #include "downloadextractthread.h"
 #include "imagewriter.h"
 #include "network_poll_action.h"
+#include "oslistparser.h"
 #include "github_keys.h"
 #include "connect_device_signin.h"
 #include "dependencies/qrcodegen/qrcodegen.hpp"
@@ -2738,20 +2739,6 @@ QJsonDocument ImageWriter::getFilteredOSlistDocument() {
         }
     }
 
-    reference_os_list_array.append(QJsonObject({
-            {"name", QCoreApplication::translate("main", "Erase")},
-            {"description", QCoreApplication::translate("main", "Format card as FAT32")},
-            {"icon", "../icons/erase.png"},
-            {"url", "internal://format"},
-        }));
-
-    reference_os_list_array.append(QJsonObject({
-            {"name", QCoreApplication::translate("main", "Use custom")},
-            {"description", QCoreApplication::translate("main", "Select a custom .img from your computer")},
-            {"icon", "../icons/use_custom.png"},
-            {"url", "internal://custom"},
-        }));
-
     return QJsonDocument(
         QJsonObject({
             {"imager", reference_imager_metadata},
@@ -5036,17 +5023,7 @@ void ImageWriter::reboot()
 
 bool ImageWriter::isHttpUrl(const QUrl &url)
 {
-    /* A page, and nothing else. The opener hands the address to the desktop,
-     * which picks a handler by scheme: file: reaches a file manager, and the
-     * platforms each keep schemes that reach something worse. Not every
-     * address here is ours -- an OS list entry names its own page, and the
-     * update check names a release -- so the scheme is checked rather than
-     * assumed, and the host has to be there for it to be a page at all.
-     */
-    if (!url.isValid() || url.isRelative() || url.host().isEmpty())
-        return false;
-    const QString scheme = url.scheme().toLower();
-    return scheme == QLatin1String("http") || scheme == QLatin1String("https");
+    return oslist::isWebUrl(url);
 }
 
 void ImageWriter::openUrl(const QUrl &url)

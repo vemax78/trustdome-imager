@@ -1,35 +1,45 @@
 # GenerateVersion.cmake — run at build time via add_custom_target
-# Writes a C++ header and a CMake include file derived from `git describe`.
+# Writes a C++ header and a CMake include file with the TrustDome version.
 #
 # Expected -D inputs:
 #   GIT_EXECUTABLE   — path to git
-#   SOURCE_DIR       — repo root (for git describe)
+#   SOURCE_DIR       — source tree (for the embedded clock floor)
+#   BUILD_DATE       — local build minute in YYYY-MM-DD-HH-MM format (optional)
 #   OUTPUT_DIR       — directory for generated files
 
 find_package(Git QUIET)
 
-set(VERSION_STR "0.0.0-unknown")
-
-if(GIT_EXECUTABLE)
-    # Only release tags count. Without --match, `git describe` takes whichever
-    # tag is nearest, so a developer marking their own working branch becomes
-    # the product version -- and IMAGER_VERSION_STR feeds the update check,
-    # which reads an unparseable version as "older than everything" and offers
-    # an upgrade to whatever the server lists. Both prefixes are allowed
-    # because this repository carries 1.6.1 as well as v1.6.2.
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" describe --tags --always --dirty
-                --match "v[0-9]*" --match "[0-9]*"
-        WORKING_DIRECTORY "${SOURCE_DIR}"
-        OUTPUT_VARIABLE GIT_DESCRIBE
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET
-        RESULT_VARIABLE GIT_RESULT
-    )
-    if(GIT_RESULT EQUAL 0 AND GIT_DESCRIBE)
-        set(VERSION_STR "${GIT_DESCRIBE}")
-    endif()
+if(NOT DEFINED BUILD_DATE)
+    string(TIMESTAMP BUILD_DATE "%Y-%m-%d-%H-%M")
 endif()
+if(NOT BUILD_DATE MATCHES "^[0-9][0-9][0-9][0-9](-[0-9][0-9])(-[0-9][0-9])(-[0-9][0-9])(-[0-9][0-9])$")
+    message(FATAL_ERROR "Expected a build date in YYYY-MM-DD-HH-MM format")
+endif()
+string(REPLACE "-" ";" date_parts "${BUILD_DATE}")
+list(GET date_parts 0 year)
+list(GET date_parts 1 month)
+list(GET date_parts 2 day)
+list(GET date_parts 3 hour)
+list(GET date_parts 4 minute)
+if(year LESS 2000 OR year GREATER 2255)
+    message(FATAL_ERROR "TrustDome build year must be in 2000..2255")
+endif()
+string(SUBSTRING "${year}" 2 2 short_year)
+set(padded_month "${month}")
+foreach(part IN ITEMS month day hour minute)
+    string(REGEX REPLACE "^0([0-9])$" "\\1" ${part} "${${part}}")
+endforeach()
+
+# Same minute-based build number as the TrustDome client and gateway.
+math(EXPR build_number "((${year} - 2000) << 20) | (${month} << 16) | (${day} << 11) | (${hour} << 6) | ${minute}")
+set(VERSION_STR "${short_year}.${padded_month}.${build_number}")
+
+# Windows numeric version components are 16-bit. Store the build number in
+# the last two components and use the full string in display metadata.
+math(EXPR VERSION_MAJOR "${year} % 100")
+set(VERSION_MINOR "${month}")
+math(EXPR VERSION_PATCH "${build_number} >> 16")
+math(EXPR VERSION_TWEAK "${build_number} & 65535")
 
 # When the source was committed, as seconds since the epoch. No real clock
 # can be earlier, so a machine with nothing to set its time -- embedded has
@@ -54,34 +64,6 @@ if(GIT_EXECUTABLE)
 endif()
 if(SOURCE_EPOCH EQUAL 0 AND "$ENV{SOURCE_DATE_EPOCH}" MATCHES "^[0-9]+$")
     set(SOURCE_EPOCH "$ENV{SOURCE_DATE_EPOCH}")
-endif()
-
-# Parse numeric version components (e.g. v2.0.0-rc4-60-geac7c2f0 → 2, 0, 0, 0)
-#
-# The fourth component is optional and exists for hotfix tags such as v2.0.11.1.
-# It must be carried through: Windows FILEVERSION and the assembly manifest are
-# built from these numbers, so truncating to three would make a hotfix report
-# the same file version as the release it fixes, and anything keyed on that
-# (winget, SCCM, inventory tooling, crash triage) could not tell them apart.
-string(REGEX MATCH "^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)(\\.([0-9]+))?" _match "${VERSION_STR}")
-if(_match)
-    set(VERSION_MAJOR "${CMAKE_MATCH_1}")
-    set(VERSION_MINOR "${CMAKE_MATCH_2}")
-    set(VERSION_PATCH "${CMAKE_MATCH_3}")
-    # CMAKE_MATCH_4 is the optional ".N" wrapper; CMAKE_MATCH_5 is the N itself.
-    # Quote the reference: a group that did not participate leaves CMAKE_MATCH_5
-    # unset, and an unquoted `if(VAR STREQUAL "")` would then compare the literal
-    # name rather than the value, silently yielding an empty tweak.
-    if("${CMAKE_MATCH_5}" STREQUAL "")
-        set(VERSION_TWEAK 0)
-    else()
-        set(VERSION_TWEAK "${CMAKE_MATCH_5}")
-    endif()
-else()
-    set(VERSION_MAJOR 0)
-    set(VERSION_MINOR 0)
-    set(VERSION_PATCH 0)
-    set(VERSION_TWEAK 0)
 endif()
 
 # Helper: write file only when content actually changed, so downstream build

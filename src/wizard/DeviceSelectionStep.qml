@@ -19,8 +19,7 @@ WizardStepBase {
     
     title: qsTr("Choose a gateway model")
     showNextButton: true
-    // Enable Next when device selected OR when offline (so users can proceed with custom image)
-    nextButtonEnabled: hasDeviceSelected || (osListUnavailable && hwlist.count === 0)
+    nextButtonEnabled: !osListUnavailable && hasDeviceSelected
     
     property alias hwlist: hwlist
     property bool modelLoaded: false
@@ -41,7 +40,7 @@ WizardStepBase {
             // When the list could not be fetched, Retry is the only control
             // on the screen that does anything -- and a ring holding an
             // empty list holds nothing a keyboard can reach at all.
-            return offlinePlaceholder.visible ? [retryButton] : [hwlist]
+            return catalogPlaceholder.visible ? [retryButton] : [hwlist]
         }, 0)
         
         // Initial focus will automatically go to title, then first control (handled by WizardStepBase)
@@ -92,13 +91,13 @@ WizardStepBase {
         anchors.fill: parent
         spacing: 0
 
-        // Offline/fetch failed placeholder (shown when list is empty due to network failure)
+        // Explain an unavailable or empty device list.
         Item {
-            id: offlinePlaceholder
+            id: catalogPlaceholder
             objectName: "deviceListOfflinePlaceholder"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: hwlist.count === 0 && root.osListUnavailable
+            visible: hwlist.count === 0
             // The ring is composed once and asked again only when something
             // says so. Appearing or going is exactly such a moment.
             onVisibleChanged: root.rebuildFocusOrder()
@@ -118,7 +117,9 @@ WizardStepBase {
                 }
                 
                 Text {
-                    text: qsTr("Unable to load device list")
+                    text: root.osListUnavailable
+                          ? qsTr("Unable to load device list")
+                          : qsTr("No gateway models are available in the catalog.")
                     font.pointSize: Style.fontSizeHeading
                     font.family: Style.fontFamilyBold
                     font.bold: true
@@ -132,7 +133,8 @@ WizardStepBase {
                 }
                 
                 Text {
-                    text: qsTr("The device list could not be downloaded. Please check your internet connection and try again.\n\nYou can still write a local image file by pressing Next and selecting 'Use custom' on the following screen.")
+                    text: qsTr("The device list could not be downloaded. Check your connection and try again.")
+                    visible: root.osListUnavailable
                     font.pointSize: Style.fontSizeDescription
                     font.family: Style.fontFamily
                     color: Style.textDescriptionColor
@@ -165,7 +167,7 @@ WizardStepBase {
             itemNounPlural: qsTr("gateway models")
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !offlinePlaceholder.visible
+            visible: !catalogPlaceholder.visible
             model: root.hwModel
             delegate: hwdelegate
             keyboardAutoAdvance: true

@@ -522,7 +522,7 @@ public:
     // URL arrives from somewhere that is not us -- an OS list entry, the
     // update check, the bootloader's own flash -- before it is opened or
     // fetched from.
-    static bool isHttpUrl(const QUrl &url);
+    Q_INVOKABLE static bool isHttpUrl(const QUrl &url);
     Q_INVOKABLE bool isScreenReaderActive() const;
     // Have a screen reader speak a message now. A label that changes on
     // screen is not announced -- readers speak what the user moved to, and

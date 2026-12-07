@@ -49,8 +49,7 @@ public:
 
     void feedOsList(const QByteArray &json)
     {
-        onOsListFetchComplete(json, QUrl(QStringLiteral("https://example.invalid/os_list.json")),
-                              QUrl(QStringLiteral("https://example.invalid/os_list.json")));
+        onOsListFetchComplete(json, osListUrl(), osListUrl());
     }
 };
 
@@ -127,19 +126,14 @@ QStringList roleNameList(const QAbstractItemModel &m)
 // The OS chooser
 // ══════════════════════════════════════════════════════════════
 
-TEST_CASE("The OS list offers its built-in entries even with no list fetched",
-          "[models][oslist]")
+TEST_CASE("Before the list arrives there are no firmware rows", "[models][oslist]")
 {
-    // Before anything is downloaded the chooser is not empty: Erase and the
-    // custom-image entry are synthesised. If that ever stopped being true the
-    // user would be looking at a blank list with no way to reach either.
     TestableImageWriter writer;
     OSListModel *model = writer.getOSList();
     REQUIRE(model != nullptr);
-    QAbstractItemModel *view = model;
-    REQUIRE(model->reload());
-
-    CHECK(view->rowCount(QModelIndex()) > 0);
+    CHECK_FALSE(model->reload());
+    const QAbstractItemModel &view = *model;
+    CHECK(view.rowCount() == 0);
 }
 
 TEST_CASE("A fetched OS list reaches the chooser", "[models][oslist]")
@@ -233,7 +227,6 @@ TEST_CASE("Role names are unique", "[models][oslist]")
     // Two roles sharing a name means one of them is unreachable from QML.
     TestableImageWriter writer;
     OSListModel *model = writer.getOSList();
-    REQUIRE(model->reload());
 
     const auto roles = static_cast<QAbstractItemModel *>(model)->roleNames();
     QSet<QByteArray> seen;
@@ -252,7 +245,6 @@ TEST_CASE("Asking the OS list for a row that is not there is harmless",
     // past the end of the vector.
     TestableImageWriter writer;
     OSListModel *model = writer.getOSList();
-    REQUIRE(model->reload());
     QAbstractItemModel *view = model;
 
     CHECK_FALSE(view->data(QModelIndex(), Qt::DisplayRole).isValid());
@@ -461,28 +453,14 @@ QStringList namesIn(QAbstractItemModel &model)
 
 } // namespace
 
-TEST_CASE("Before the list arrives there are two rows to click on",
-          "[models][oslist]")
-{
-    // The premise of everything below: this state exists and is reachable.
-    TestableImageWriter writer;
-    OSListModel *model = writer.getOSList();
-    REQUIRE(model != nullptr);
-    REQUIRE(model->reload());
-    QAbstractItemModel *view = model;
-
-    CHECK(namesIn(*view) == QStringList{QStringLiteral("Erase"),
-                                        QStringLiteral("Use custom")});
-}
-
 TEST_CASE("The list arriving does not throw the view away", "[models][oslist]")
 {
     TestableImageWriter writer;
     OSListModel *model = writer.getOSList();
     REQUIRE(model != nullptr);
-    REQUIRE(model->reload());
+    CHECK_FALSE(model->reload());
     QAbstractItemModel *view = model;
-    REQUIRE(view->rowCount(QModelIndex()) == 2);
+    REQUIRE(view->rowCount(QModelIndex()) == 0);
 
     rpi_test::SignalLog reset(view, &QAbstractItemModel::modelAboutToBeReset);
     rpi_test::SignalLog inserted(view, &QAbstractItemModel::rowsInserted);
@@ -495,15 +473,11 @@ TEST_CASE("The list arriving does not throw the view away", "[models][oslist]")
     CHECK(removed.count() == 0);
     REQUIRE(inserted.count() == 1);
 
-    // Inserted above the two that were already there, which is what lets
-    // them keep their delegates.
     CHECK(inserted.at(0).at(1).toInt() == 0);
     CHECK(inserted.at(0).at(2).toInt() == 1);
 
     CHECK(namesIn(*view) == QStringList{QStringLiteral("Alpha OS"),
-                                        QStringLiteral("Beta OS"),
-                                        QStringLiteral("Erase"),
-                                        QStringLiteral("Use custom")});
+                                        QStringLiteral("Beta OS")});
 }
 
 TEST_CASE("Reloading the same list changes nothing at all", "[models][oslist]")
@@ -2073,23 +2047,17 @@ int rowNamedInOsList(QAbstractItemModel *view, const QString &name)
 
 } // namespace
 
-TEST_CASE("With no OS list the chooser still offers the built-ins", "[models][oslist]")
+TEST_CASE("An empty repository clears the earlier firmware rows", "[models][oslist]")
 {
     TestableImageWriter writer;
-    writer.feedOsList(QByteArray(R"JSON({"imager":{},"os_list":[]})JSON"));
+    writer.feedOsList(twoRealEntriesJson());
     OSListModel *model = writer.getOSList();
-
-    // getFilteredOSlistDocument() always appends Erase and Use custom, so an
-    // empty repository list still reloads successfully. That is what lets a
-    // user with no network format a card or write their own image.
     REQUIRE(model->reload());
     REQUIRE(rowsOf(model) == 2);
 
-    QStringList urls;
-    for (int r = 0; r < rowsOf(model); ++r)
-        urls << roleOfRow(model, r, "url").toString();
-    CHECK(urls.contains(QStringLiteral("internal://format")));
-    CHECK(urls.contains(QStringLiteral("internal://custom")));
+    writer.feedOsList(QByteArray(R"JSON({"imager":{},"os_list":[]})JSON"));
+    REQUIRE(model->reload());
+    CHECK(rowsOf(model) == 0);
 }
 
 TEST_CASE("The first operating system is marked recommended", "[models][oslist]")
@@ -2128,25 +2096,6 @@ TEST_CASE("Exactly one entry is ever marked recommended", "[models][oslist]")
         if (roleOfRow(model, r, "description").toString().contains(QStringLiteral("Recommended")))
             ++marked;
     CHECK(marked == 1);
-}
-
-TEST_CASE("Erase and Use custom are never recommended", "[models][oslist]")
-{
-    TestableImageWriter writer;
-    // No real entries at all: the built-ins are all that is left.
-    writer.feedOsList(QByteArray(R"JSON({"imager":{},"os_list":[]})JSON"));
-    OSListModel *model = writer.getOSList();
-    model->reload();
-
-    for (int r = 0; r < rowsOf(model); ++r) {
-        const QString url = roleOfRow(model, r, "url").toString();
-        if (!url.startsWith(QStringLiteral("internal://")))
-            continue;
-        INFO("row: " << roleOfRow(model, r, "name").toString().toStdString());
-        // Recommending "Format card as FAT32" would be actively misleading.
-        CHECK_FALSE(roleOfRow(model, r, "description").toString()
-                        .contains(QStringLiteral("Recommended")));
-    }
 }
 
 TEST_CASE("A remote OS icon is routed through the image provider", "[models][oslist]")

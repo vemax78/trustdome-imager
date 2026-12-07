@@ -15,6 +15,7 @@ Item {
     id: root
     
     property int sidebarWidthValue: Style.sidebarWidth
+    readonly property list<Item> sidebarFocusItems: [optionsButton, attributionLink]
     // Show landing language selection step at startup
     property bool showLanguageSelection: false
     // Reference to the full-window overlay root for dialog parenting
@@ -489,7 +490,7 @@ Item {
                     spacing: Style.spacingTiny
 
                     Image {
-                        source: "qrc:/icons/trustdome-imager.png"
+                        source: "qrc:/icons/trustdome-sidebar.png"
                         Layout.preferredWidth: Style.scaled(34)
                         Layout.preferredHeight: Style.scaled(34)
                         fillMode: Image.PreserveAspectFit
@@ -724,8 +725,7 @@ Item {
                     policy: ScrollBar.AsNeeded 
                 }
             }
-            // Fixed bottom container for Advanced Options
-            Item {
+            ColumnLayout {
                 id: sidebarBottom
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -733,19 +733,46 @@ Item {
                 anchors.leftMargin: Style.cardPadding
                 anchors.rightMargin: Style.cardPadding
                 anchors.bottomMargin: Style.spacingSmall
-                height: Style.buttonHeightStandard
+                spacing: Style.spacingTiny
                 z: 2
 
                 ImButton {
                     id: optionsButton
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: Style.buttonHeightStandard
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Style.buttonHeightStandard
                     text: qsTr("App Options")
                     accessibleDescription: qsTr("Open application settings to configure sound alerts, auto-eject, and content repository")
                     activeFocusOnTab: true
                     onClicked: root.appOptionsRequested()
+                }
+
+                ImButton {
+                    id: attributionLink
+                    objectName: "raspberryPiImagerLink"
+                    Layout.fillWidth: true
+                    text: qsTr("by Raspberry Pi Imager")
+                    font.pointSize: Style.fontSizeCaption
+                    font.capitalization: Font.MixedCase
+                    font.underline: true
+                    topPadding: Style.spacingXXSmall
+                    bottomPadding: Style.spacingXXSmall
+                    leftPadding: 0
+                    rightPadding: 0
+                    background: Rectangle {
+                        color: Style.transparent
+                        border.color: attributionLink.activeFocus
+                                      ? Style.sidebarTextOnInactiveColor : Style.transparent
+                        radius: Style.cornerRadius(4)
+                    }
+                    contentItem: Text {
+                        text: attributionLink.text
+                        font: attributionLink.font
+                        color: Style.sidebarTextOnInactiveColor
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                    }
+                    Accessible.role: Accessible.Link
+                    onClicked: ImageWriterSingleton.openUrl("https://www.raspberrypi.com/software/")
                 }
             }
         }
@@ -1020,7 +1047,6 @@ Item {
         id: languageSelectionStep
         LanguageSelectionStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: {
                 // After choosing language, jump to first real wizard step
                 // Skip device selection if offline
@@ -1037,7 +1063,6 @@ Item {
         DeviceSelectionStep {
             wizardContainer: root
             showBackButton: false
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
         }
     }
@@ -1048,7 +1073,6 @@ Item {
             wizardContainer: root
             // Hide back button when offline (device selection was skipped)
             showBackButton: root.hasNetworkConnectivity
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
             onUpdatePopupRequested: function(url, version) { root.updatePopupRequested(url, version) }
@@ -1059,7 +1083,6 @@ Item {
         id: storageSelectionStep
         StorageSelectionStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
         }
@@ -1069,7 +1092,6 @@ Item {
         id: hostnameCustomizationStep
         HostnameCustomizationStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
             onSkipClicked: {
@@ -1082,7 +1104,6 @@ Item {
         id: localeCustomizationStep
         LocaleCustomizationStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
             onSkipClicked: {
@@ -1095,7 +1116,6 @@ Item {
         id: userCustomizationStep
         UserCustomizationStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
             onSkipClicked: {
@@ -1108,7 +1128,6 @@ Item {
         id: wifiCustomizationStep
         WifiCustomizationStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
             onSkipClicked: {
@@ -1121,7 +1140,6 @@ Item {
         id: remoteAccessStep
         RemoteAccessStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
             onSkipClicked: {
@@ -1134,7 +1152,6 @@ Item {
         id: secureBootCustomizationStep
         SecureBootCustomizationStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: root.nextStep()
             onBackClicked: root.previousStep()
             onSkipClicked: {
@@ -1147,7 +1164,6 @@ Item {
         id: piConnectCustomizationStep
         PiConnectCustomizationStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: {
                 // Only advance if the step indicates it's ready
                 if (isValid) {
@@ -1166,7 +1182,6 @@ Item {
         id: ifAndFeaturesStep
         IfAndFeaturesCustomizationStep {
             wizardContainer: root
-            appOptionsButton: optionsButton
             onNextClicked: {
                 // Only advance if the step indicates it's ready
                 if (isConfirmed) {
@@ -1186,7 +1201,6 @@ Item {
         WritingStep {
             wizardContainer: root
             showBackButton: true
-            appOptionsButton: optionsButton
             // Let WritingStep handle its own button text based on state
             onNextClicked: {
                 // Only advance if the step indicates it's ready
@@ -1205,7 +1219,6 @@ Item {
             wizardContainer: root
             showBackButton: false
             nextButtonText: CommonStrings.finish
-            appOptionsButton: optionsButton
             onNextClicked: root.wizardCompleted()
         }
     }

@@ -47,12 +47,12 @@ copy_one() {
 	echo "sync-appimages: $dest_name -> $DEST/$(basename "$src")"
 }
 
-DESKTOP=$(pick_in_dir "$SRC_DIR" "Raspberry_Pi_Imager-*-desktop-${IMG_ARCH}.AppImage")
+DESKTOP=$(pick_in_dir "$SRC_DIR" "TrustDome_Imager-*-desktop-${IMG_ARCH}.AppImage")
 CLI=$(pick_in_dir "$SRC_DIR" "Raspberry_Pi_Imager-*-cli-${IMG_ARCH}.AppImage")
 
 # Fall back to files already placed in the cache directory.
 if [ -z "$DESKTOP" ]; then
-	DESKTOP=$(pick_in_dir "$DEST" "Raspberry_Pi_Imager-*-desktop-${IMG_ARCH}.AppImage")
+    DESKTOP=$(pick_in_dir "$DEST" "TrustDome_Imager-*-desktop-${IMG_ARCH}.AppImage")
 fi
 if [ -z "$CLI" ]; then
 	CLI=$(pick_in_dir "$DEST" "Raspberry_Pi_Imager-*-cli-${IMG_ARCH}.AppImage")

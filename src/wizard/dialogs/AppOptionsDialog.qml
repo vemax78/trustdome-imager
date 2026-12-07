@@ -24,7 +24,6 @@ BaseDialog {
     // Optional reference to the wizard container for ephemeral flags
     property var wizardContainer: null
 
-    property bool initialized: false
     property bool isInitializing: false
 
     // True while a write is in progress. Used to gate actions that don't make
@@ -51,7 +50,6 @@ BaseDialog {
         chkBeep.naturalWidth,
         chkEject.naturalWidth,
         chkDisableWarnings.naturalWidth,
-        chkConnectOrg.naturalWidth,
         editRepoButton.naturalWidth,
         clearSettingsButton.naturalWidth
     ) + Style.cardPadding * 4  // Double padding: contentLayout + optionsLayout margins
@@ -72,7 +70,6 @@ BaseDialog {
             // Only include secure boot key button if visible
             if (secureBootKeyButton.visible)
                 items.push(secureBootKeyButton.focusItem)
-            items.push(chkConnectOrg.focusItem)
             items.push(clearSettingsButton.focusItem)
             return items
         }, 1)
@@ -231,19 +228,6 @@ BaseDialog {
                 }
             }
 
-            ImOptionPill {
-                id: chkConnectOrg
-                objectName: "connectOrgToggle"
-                text: qsTr("Raspberry Pi Connect for Organisations")
-                accessibleDescription: qsTr("Enable the organisation-level Raspberry Pi Connect registration flow. When active, the Connect wizard step collects an organisation API key and registers each provisioned device with Connect.")
-                helpLabel: ImageWriterSingleton.isEmbeddedMode() ? "" : qsTr("What is this?")
-                helpUrl: ImageWriterSingleton.isEmbeddedMode() ? "" : "https://www.raspberrypi.com/software/connect/"
-                Layout.fillWidth: true
-                Component.onCompleted: {
-                    focusItem.activeFocusOnTab = true
-                }
-            }
-
             ImOptionButton {
                 id: clearSettingsButton
                 objectName: "clearSettingsButton"
@@ -361,8 +345,6 @@ BaseDialog {
     }
 
     function initialize() {
-        var firstOpen = !initialized;
-
         // Set flag to prevent onCheckedChanged handlers from triggering dialogs
         isInitializing = true;
 
@@ -390,22 +372,13 @@ BaseDialog {
                    ImageWriterSingleton.checkSWCapability("secure_boot") ||
                    ImageWriterSingleton.getDebugForceSecureBoot();
         });
-        // Raspberry Pi Connect for Organisations is a persisted
-        // feature flag.  The API key itself lives in the wizard's
-        // Connect step (session-only) so it is never written to
-        // disk.
-        chkConnectOrg.checked = ImageWriterSingleton.getBoolSetting("connect_org_enabled");
-
-        initialized = true;
         // Clear initialization flag
         isInitializing = false;
 
         // Pre-compute final height before opening to avoid first-show reflow.
         // Clamp to the parent window's available height so the dialog never
         // overflows — the inner ScrollView handles the rest by scrolling.
-        // Re-applied on every open (not just firstOpen) because the content
-        // height changes when feature flags toggle visibility of rows
-        // (e.g. Secure Boot RSA Key, Pi Connect for Organisations).
+        // Recalculate on every open because the Secure Boot row can change visibility.
         var desired = contentLayout ? (contentLayout.implicitHeight + Style.cardPadding * 2) : 280;
         var maxHeight = parent ? parent.height - Style.cardPadding * 2 : 560;
         popup.height = Math.min(Math.max(280, desired), maxHeight);
@@ -417,10 +390,6 @@ BaseDialog {
         ImageWriterSingleton.setSetting("beep", chkBeep.checked && ImageWriterSingleton.isBeepAvailable());
         ImageWriterSingleton.setSetting("eject", chkEject.checked);
         ImageWriterSingleton.setSetting("secureboot_rsa_key", rsaKeyPath.text);
-        // Feature flag only — the stored organisation API key is
-        // kept across toggles.  Use the Clear action on the Connect
-        // wizard step to remove the saved key.
-        ImageWriterSingleton.setSetting("connect_org_enabled", chkConnectOrg.checked);
         // Do not persist disable_warnings; set ephemeral flag only
         if (popup.wizardContainer)
             popup.wizardContainer.disableWarnings = chkDisableWarnings.checked;

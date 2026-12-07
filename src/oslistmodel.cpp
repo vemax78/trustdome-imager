@@ -36,11 +36,6 @@ bool OSListModel::reload()
     QJsonObject root = doc.object();
 
     QJsonArray list = oslist::parseOSJson(root);
-    if (list.isEmpty()) {
-        emit eventOsListParse(static_cast<quint32>(parseTimer.elapsed()), false);
-        return false;
-    }
-
     // Get the preferred architecture from the currently selected device
     QString preferredArchitecture = _imageWriter.getHWList()->currentArchitecture();
     
@@ -88,13 +83,7 @@ bool OSListModel::reload()
 
         os.extractSha256 = obj["extract_sha256"].toString();
         os.bmapUrl = obj["bmap_url"].toString();
-        // Icon source: rewrite to image provider to avoid network head-of-line blocking
-        {
-            const QString routed = oslist::iconSourceFor(obj["icon"].toString());
-            if (!routed.isEmpty()) {
-                os.icon = routed;
-            }
-        }
+        os.icon = obj["icon"].toString();
         os.initFormat = obj["init_format"].toString();
         os.releaseDate = obj["release_date"].toString();
         os.url = obj["url"].toString();
@@ -121,9 +110,9 @@ bool OSListModel::reload()
 
     applyRows(std::move(next));
 
-    emit eventOsListParse(static_cast<quint32>(parseTimer.elapsed()), true);
-
-    return true;
+    const bool loaded = !_imageWriter.isOsListUnavailable();
+    emit eventOsListParse(static_cast<quint32>(parseTimer.elapsed()), loaded);
+    return loaded;
 }
 
 namespace {
@@ -320,22 +309,9 @@ void OSListModel::markRecommendedIn(QVector<OS> &rows) {
         }
     }
 
-    // Second pass: Add the localized "(Recommended)" to the first item if appropriate
-    // Skip internal items (Erase, Use custom) - these are fallbacks when OS list download fails
-    for (int i = 0; i < rows.size(); i++) {
-        OS &candidate = rows[i];
-
-        // Skip internal items (e.g., "internal://format", "internal://custom")
-        if (candidate.url.startsWith(QLatin1String("internal://"))) {
-            continue;
-        }
-
-        // Found a real OS entry - mark it as recommended if appropriate
-        if (!candidate.description.isEmpty() &&
-            candidate.subitemsJson.isEmpty())
-        {
-            candidate.description += recommendedString;
-        }
-        break;  // Only mark the first real OS
+    // Add the localized label to the first entry if it is an image.
+    if (!rows.isEmpty() && !rows.first().description.isEmpty() && rows.first().subitemsJson.isEmpty()
+        && oslist::isWebUrl(QUrl(rows.first().url))) {
+        rows.first().description += recommendedString;
     }
 }

@@ -303,16 +303,6 @@ TestCase {
         verify(!fakeContainer.userRequired, "this one did not ask for it")
     }
 
-    function test_a_custom_image_does_not_inherit_the_requirement() {
-        // A custom image has no manifest to ask for an account, and Imager
-        // cannot customise it to give it one.
-        chooseOs({ init_format: "rpi-preseed", capabilities: ["user_required"] })
-        step.customImageFileDialog.selectedFile = __qmlModuleRoot + "Style.qml"
-        step.customImageFileDialog.accepted()
-        tryVerify(function () { return !fakeContainer.userRequired }, 3000,
-                  "the requirement went with the OS that made it")
-    }
-
     function test_an_os_with_passwordless_sudo_keeps_it() {
         fakeContainer.customizationSettings.passwordlessSudo = true
 
@@ -445,47 +435,6 @@ TestCase {
         compare(String(ImageWriterSingleton.srcFileName()), "first.img.xz",
                 "the first of the two is what will be written")
     }
-
-    // ── The custom image picker used where there is no native one ─────
-    //
-    // On a machine with no native file dialog -- the embedded build, and
-    // any desktop whose portal is not reachable -- this styled picker is
-    // how "Use custom" gets an image. Its accepted handler was uncovered,
-    // so the whole fallback route was untested: the dialog would open, the
-    // user would choose a file, and nothing would happen.
-    //
-    // Its rejected handler is deliberately empty and is not asserted here;
-    // there is nothing it could do wrong that a test could see.
-
-    function test_a_file_chosen_from_the_fallback_picker_becomes_the_os() {
-        fakeContainer.selectedOsName = ""
-
-        step.customImageFileDialog.selectedFile = __qmlModuleRoot + "Style.qml"
-        step.customImageFileDialog.accepted()
-
-        tryVerify(function () {
-            return fakeContainer.selectedOsName === "Style.qml"
-        }, 3000, "the chosen file is what will be written; got "
-           + fakeContainer.selectedOsName)
-    }
-
-    function test_a_custom_image_clears_the_customisation_it_cannot_carry() {
-        // Same rule as the native path, and worth pinning on this one too:
-        // the two routes into the custom-image handler are separate pieces
-        // of wiring and only one of them was covered.
-        fakeContainer.wifiConfigured = true
-        fakeContainer.userConfigured = true
-        fakeContainer.sshEnabled = true
-
-        step.customImageFileDialog.selectedFile = __qmlModuleRoot + "Style.qml"
-        step.customImageFileDialog.accepted()
-
-        tryVerify(function () { return !fakeContainer.wifiConfigured }, 3000,
-                  "the wireless setting went with the image change")
-        verify(!fakeContainer.userConfigured)
-        verify(!fakeContainer.sshEnabled)
-    }
-
 
     // ── Getting back out of a category ────────────────────────────────
     //

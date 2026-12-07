@@ -4,12 +4,8 @@
  *
  * Which chooser a chosen file belongs to.
  *
- * There is one native file dialog in this application and one signal
- * reporting what came back from it, and more than one place asks. The OS
- * selection step asks for a custom image; the repository dialog, which lives
- * inside the options dialog and is therefore reachable from the OS step,
- * asks for a repository json file. Both listened to the same broadcast and
- * neither checked whether it was the one that asked.
+ * Choosing a repository file while the wizard is on the firmware step
+ * must leave the current firmware choice and its customisation alone.
  */
 
 import QtQuick
@@ -26,8 +22,7 @@ TestCase {
     visible: true
 
     // The real arrangement: the wizard sitting on the OS selection step,
-    // with a repository dialog alive at the same time. Both are listening to
-    // the singleton, so one emit reaches both -- which is the whole point.
+    // with a repository dialog alive at the same time.
     Component {
         id: containerComponent
         WizardContainer {}
@@ -115,26 +110,6 @@ TestCase {
     }
 
     // -- A custom image is not a repository -------------------------------
-
-    function test_choosing_a_custom_image_becomes_the_chosen_os() {
-        choose(imageFile, "customImage")
-
-        compare(wiz.selectedOsName, "my-image.img",
-                "the file the user chose is what will be written")
-    }
-
-    function test_choosing_a_custom_image_clears_what_it_cannot_carry() {
-        // Correct behaviour, and the reason the misrouting above was
-        // destructive: this handler is meant to throw the customisation
-        // away, because a custom image has nowhere to put it.
-        choose(imageFile, "customImage")
-
-        verify(!wiz.customizationSupported,
-               "a custom image does not advertise customisation")
-        verify(!wiz.wifiConfigured, "so the staged settings go")
-        verify(!wiz.userConfigured)
-        verify(!wiz.sshEnabled)
-    }
 
     function test_choosing_a_custom_image_leaves_the_repository_alone() {
         choose(imageFile, "customImage")

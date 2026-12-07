@@ -87,33 +87,7 @@ if [ "$ARCH" != "$TOOL_ARCH" ]; then
     echo "create-appimage: cross packaging — build target binaries for $ARCH, run linuxdeploy/appimagetool for $TOOL_ARCH on the host"
 fi
 
-# Extract project information from CMakeLists.txt
 SOURCE_DIR="src/"
-CMAKE_FILE="${SOURCE_DIR}CMakeLists.txt"
-
-# Get version from git tag (same approach as CMake)
-GIT_VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo "0.0.0-unknown")
-
-# Extract numeric version components for compatibility
-# Match versions like: v1.2.3, 1.2.3, v1.2.3-extra, etc.
-MAJOR=$(echo "$GIT_VERSION" | sed -n 's/^v\{0,1\}\([0-9]\{1,\}\)\.[0-9]\{1,\}\.[0-9]\{1,\}.*/\1/p')
-MINOR=$(echo "$GIT_VERSION" | sed -n 's/^v\{0,1\}[0-9]\{1,\}\.\([0-9]\{1,\}\)\.[0-9]\{1,\}.*/\1/p')
-PATCH=$(echo "$GIT_VERSION" | sed -n 's/^v\{0,1\}[0-9]\{1,\}\.[0-9]\{1,\}\.\([0-9]\{1,\}\).*/\1/p')
-
-if [ -n "$MAJOR" ] && [ -n "$MINOR" ] && [ -n "$PATCH" ]; then
-    PROJECT_VERSION="$MAJOR.$MINOR.$PATCH"
-else
-    MAJOR="0"
-    MINOR="0"
-    PATCH="0"
-    PROJECT_VERSION="0.0.0"
-    echo "Warning: Could not parse version from git tag: $GIT_VERSION"
-fi
-
-# Extract project name (lowercase for AppImage naming convention)
-PROJECT_NAME=$(grep "project(" "$CMAKE_FILE" | head -1 | sed 's/project(\([^[:space:]]*\).*/\1/' | tr '[:upper:]' '[:lower:]')
-
-echo "Building $PROJECT_NAME version $GIT_VERSION (numeric: $PROJECT_VERSION)"
 
 # Resolve Qt (vendored cache, /opt/Qt, or system qmake6).
 # The pack stage only wraps an AppDir built earlier, so it never needs Qt — even
@@ -155,9 +129,8 @@ fi
 BUILD_TYPE="MinSizeRel"
 QML_SOURCES_PATH="$PWD/src/qmlcomponents/"
 
-# Location of AppDir and output file
+# Location of AppDir
 APPDIR="$PWD/AppDir-$ARCH"
-OUTPUT_FILE="$PWD/Raspberry_Pi_Imager-${GIT_VERSION}-desktop-${ARCH}.AppImage"
 
 # Tools directory for downloaded binaries
 TOOLS_DIR="$PWD/appimage-tools"
@@ -227,7 +200,7 @@ fi
 CMAKE_EXTRA_FLAGS="$CMAKE_EXTRA_FLAGS -DQt6_ROOT=$QT_DIR"
 
 # shellcheck disable=SC2086
-cmake -G Ninja "../$SOURCE_DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DCMAKE_INSTALL_PREFIX=/usr $CMAKE_EXTRA_FLAGS
+cmake -G Ninja "../$SOURCE_DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF $CMAKE_EXTRA_FLAGS
 cmake --build . --parallel "$(cmake_build_jobs)"
 
 echo "Creating AppDir..."
@@ -428,6 +401,15 @@ if [ "$APPIMAGE_PACKAGING" = build ]; then
     exit 0
 fi
 
+# Read the version from the AppDir so the pack stage uses the installed build.
+IMAGER_VERSION=$(sed -n 's/.*<release version="\([0-9][0-9]\.[0-9][0-9]\.[0-9][0-9]*\)".*/\1/p' \
+    "$APPDIR/usr/share/metainfo/com.raspberrypi.rpi-imager.metainfo.xml")
+if [ -z "$IMAGER_VERSION" ]; then
+    echo "Error: could not read TrustDome version from the AppDir" >&2
+    exit 1
+fi
+OUTPUT_FILE="$PWD/TrustDome_Imager-${IMAGER_VERSION}-desktop-${ARCH}.AppImage"
+
 # Create the AppImage
 echo "Creating AppImage..."
 rm -f "$PWD/rpi-imager-desktop-$ARCH.AppImage"
@@ -446,7 +428,7 @@ export APPIMAGE_EXTRACT_AND_RUN=1
     --output=appimage \
     --verbosity=0
 
-LINUXDEPLOY_OUTPUT="Raspberry_Pi_Imager-${ARCH}.AppImage"
+LINUXDEPLOY_OUTPUT="TrustDome_Imager-${ARCH}.AppImage"
 if [ -f "$LINUXDEPLOY_OUTPUT" ]; then
     echo "Renaming '$LINUXDEPLOY_OUTPUT' to '$(basename "$OUTPUT_FILE")'"
     mv "$LINUXDEPLOY_OUTPUT" "$OUTPUT_FILE"

@@ -20,15 +20,18 @@
 #include <QJsonValue>
 #include <QJsonObject>
 #include <QString>
+#include <QUrl>
 
 namespace oslist {
+
+bool isWebUrl(const QUrl &url);
 
 // True for an init_format the customisation code knows how to honour.
 // The empty string is valid and means "this entry supports no customisation".
 bool isValidInitFormat(const QString &initFormat);
 
 // Recursively drop entries whose init_format is not one we understand,
-// descending into "subitems".
+// or that reference a non-downloadable image URL, descending into "subitems".
 QJsonArray filterInvalidInitFormats(const QJsonArray &list);
 
 // Pick the list for `localeName` ("os_list_<locale>", then the bare language,

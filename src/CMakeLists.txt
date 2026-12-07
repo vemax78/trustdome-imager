@@ -60,8 +60,9 @@ project(rpi-imager LANGUAGES CXX C)
 
 find_package(Git QUIET)
 
-# Build-time version: re-runs `git describe` on every build so that dirty
-# state and new commits are detected without needing to re-configure.
+# Capture the local build minute once per configuration, for both the
+# executable and the platform packages. CMake honours SOURCE_DATE_EPOCH.
+string(TIMESTAMP IMAGER_BUILD_DATE "%Y-%m-%d-%H-%M")
 # Generates:
 #   imager_version.h          — C++ header with #define IMAGER_VERSION_STR
 #   imager_version_vars.cmake — CMake include file for build-time template substitution
@@ -71,11 +72,12 @@ add_custom_target(generate_version ALL
         -DGIT_EXECUTABLE=${GIT_EXECUTABLE}
         -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
         -DOUTPUT_DIR=${CMAKE_CURRENT_BINARY_DIR}
+        -DBUILD_DATE=${IMAGER_BUILD_DATE}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateVersion.cmake
     BYPRODUCTS
         ${CMAKE_CURRENT_BINARY_DIR}/imager_version.h
         ${CMAKE_CURRENT_BINARY_DIR}/imager_version_vars.cmake
-    COMMENT "Checking build-time version via git describe"
+    COMMENT "Generating TrustDome version metadata"
     VERBATIM
 )
 

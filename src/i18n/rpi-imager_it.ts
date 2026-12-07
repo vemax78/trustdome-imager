@@ -618,13 +618,15 @@
     </message>
     <message>
         <source>Unable to load device list</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile caricare l’elenco dei gateway</translation>
     </message>
     <message>
-        <source>The device list could not be downloaded. Please check your internet connection and try again.
-
-You can still write a local image file by pressing Next and selecting &apos;Use custom&apos; on the following screen.</source>
-        <translation type="unfinished"></translation>
+        <source>The device list could not be downloaded. Check your connection and try again.</source>
+        <translation>Controlla la connessione e riprova.</translation>
+    </message>
+    <message>
+        <source>No gateway models are available in the catalog.</source>
+        <translation>Nessun modello di gateway disponibile nel catalogo.</translation>
     </message>
     <message>
         <source>Retry</source>
@@ -1897,16 +1899,20 @@ Technical details: %1</source>
         <translation>Rilasciato: %1</translation>
     </message>
     <message>
-        <source>Unable to download OS list. You can still use a local image file.</source>
-        <translation type="unfinished"></translation>
+        <source>Unable to download the firmware catalog. Check your connection and try again.</source>
+        <translation>Impossibile scaricare il catalogo firmware. Controlla la connessione e riprova.</translation>
+    </message>
+    <message>
+        <source>No firmware is available for this gateway model.</source>
+        <translation>Nessun firmware disponibile per questo modello di gateway.</translation>
     </message>
     <message>
         <source>Retry</source>
-        <translation type="unfinished"></translation>
+        <translation>Riprova</translation>
     </message>
     <message>
-        <source>Retry downloading the OS list</source>
-        <translation type="unfinished"></translation>
+        <source>Retry downloading the firmware catalog</source>
+        <translation>Riprova a scaricare il catalogo firmware</translation>
     </message>
 </context>
 <context>
@@ -2807,6 +2813,10 @@ per visualizzare le unità di sistema.</translation>
 </context>
 <context>
     <name>WizardContainer</name>
+    <message>
+        <source>by Raspberry Pi Imager</source>
+        <translation>Basato su Raspberry Pi Imager</translation>
+    </message>
     <message>
         <source>Gateway</source>
         <translation>Gateway</translation>

@@ -10,7 +10,6 @@
  * thing a user only discovers later: options they backed out of turning up
  * applied, or options they set having to be set again every launch.
  *
- * Three of the settings carry a rule of their own.
  */
 
 import QtQuick
@@ -43,8 +42,7 @@ TestCase {
 
     // Every setting applySettings() writes, so a case can check the lot and
     // say which one moved when it should not have.
-    readonly property var boolSettings: ["beep", "eject",
-                                         "connect_org_enabled"]
+    readonly property var boolSettings: ["beep", "eject"]
 
     function clearSettings() {
         for (let i = 0; i < boolSettings.length; i++)
@@ -87,7 +85,6 @@ TestCase {
     // tst_app_options covers separately.
     function tickEverything() {
         child("ejectToggle").checked = true
-        child("connectOrgToggle").checked = true
     }
 
     // -- Save writes them ---------------------------------------------------
@@ -152,7 +149,7 @@ TestCase {
         tryVerify(function () { return !dialog.visible }, 3000)
     }
 
-    // -- The three with rules of their own ---------------------------------
+    // -- Settings with additional rules ------------------------------------
 
     function test_beep_is_not_stored_as_enabled_where_it_cannot_beep() {
         // A setting claiming a capability the machine does not have would have
@@ -174,36 +171,8 @@ TestCase {
                "a machine that cannot beep does not get a beep setting")
     }
 
-    function test_turning_the_organisation_flag_off_keeps_the_saved_key() {
-        // The key is a credential the user pasted in. Unticking a feature flag
-        // is not consent to destroy it; the Clear action on the Connect step
-        // is.
-        ImageWriterSingleton.setConnectOrgRegistration("org-key-kept", "Test org")
-        verify(ImageWriterSingleton.hasConnectOrgRegistration(),
-               "there is a key to keep")
-
-        child("connectOrgToggle").checked = false
-        child("optionsSaveButton").clicked()
-
-        verify(!saved("connect_org_enabled"), "the flag is off")
-        verify(ImageWriterSingleton.hasConnectOrgRegistration(),
-               "but the key the user pasted in is still there")
-
-        ImageWriterSingleton.clearConnectOrgRegistration()
-    }
-
-    function test_turning_the_organisation_flag_back_on_finds_the_key_still_there() {
-        ImageWriterSingleton.setConnectOrgRegistration("org-key-kept", "Test org")
-
-        child("connectOrgToggle").checked = true
-        child("optionsSaveButton").clicked()
-
-        verify(saved("connect_org_enabled"))
-        verify(ImageWriterSingleton.hasConnectOrgRegistration(),
-               "so turning the feature off and on again does not cost the "
-               + "user their key")
-
-        ImageWriterSingleton.clearConnectOrgRegistration()
+    function test_organisation_connect_is_absent_from_app_options() {
+        compare(findChild(dialog, "connectOrgToggle"), null)
     }
 
     function test_the_saved_key_cannot_be_read_back_through_the_settings() {

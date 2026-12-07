@@ -13,12 +13,13 @@ if (NOT CMAKE_CROSSCOMPILING)
 endif()
 
 # Generate metainfo.xml at build time so version stays in sync with the binary
+set(IMAGER_METAINFO "${CMAKE_CURRENT_BINARY_DIR}/com.raspberrypi.rpi-imager.metainfo.xml")
 add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_LIST_DIR}/../../debian/com.raspberrypi.rpi-imager.metainfo.xml"
+    OUTPUT "${IMAGER_METAINFO}"
     COMMAND ${CMAKE_COMMAND}
         -DVERSION_VARS_FILE=${IMAGER_VERSION_VARS}
         -DINPUT=${CMAKE_CURRENT_LIST_DIR}/../../debian/com.raspberrypi.rpi-imager.metainfo.xml.in
-        -DOUTPUT=${CMAKE_CURRENT_LIST_DIR}/../../debian/com.raspberrypi.rpi-imager.metainfo.xml
+        -DOUTPUT=${IMAGER_METAINFO}
         -P ${CONFIGURE_VERSIONED_SCRIPT}
     DEPENDS
         ${IMAGER_VERSION_VARS}
@@ -27,7 +28,7 @@ add_custom_command(
     VERBATIM
 )
 add_custom_target(generate_metainfo
-    DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../../debian/com.raspberrypi.rpi-imager.metainfo.xml")
+    DEPENDS "${IMAGER_METAINFO}")
 add_dependencies(generate_metainfo generate_version)
 add_dependencies(${PROJECT_NAME} generate_metainfo)
 
@@ -48,7 +49,7 @@ else()
     # GUI build: install full desktop integration
     install(FILES "${CMAKE_CURRENT_LIST_DIR}/../icons/trustdome-imager.png" DESTINATION share/icons/hicolor/128x128/apps)
     install(FILES "${CMAKE_CURRENT_LIST_DIR}/../../debian/com.raspberrypi.rpi-imager.desktop" DESTINATION share/applications)
-    install(FILES "${CMAKE_CURRENT_LIST_DIR}/../../debian/com.raspberrypi.rpi-imager.metainfo.xml" DESTINATION share/metainfo)
+    install(FILES "${IMAGER_METAINFO}" DESTINATION share/metainfo)
 endif()
 
 
