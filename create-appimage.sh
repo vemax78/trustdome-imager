@@ -328,8 +328,16 @@ else
     done
 fi
 
-# Qt Wayland plugins, deployed for both paths above: linuxdeploy-plugin-qt does
-# not ship these directories, and the manual list above does not either.
+# linuxdeploy-plugin-qt does not select Qt 6.12's Wayland platform plugin.
+# Deploy it explicitly before resolving the library closure and pruning Qt.
+for _platform in "$QT_DIR/plugins/platforms/"libqwayland*.so; do
+    if [ -f "$_platform" ]; then
+        mkdir -p "$APPDIR/usr/plugins/platforms"
+        cp -a "$_platform" "$APPDIR/usr/plugins/platforms/"
+    fi
+done
+
+# The Wayland platform plugin also needs these integration directories.
 #
 # libQt6WaylandClient looks for a shell integration under
 # plugins/wayland-shell-integration; without libxdg-shell.so the "wayland" QPA
