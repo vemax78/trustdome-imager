@@ -27,6 +27,7 @@ TestCase {
         id: fakeContainer
         property var customizationSettings: ({})
         property string selectedOsName: ""
+        property string selectedOsId: ""
         property string networkInfoText: ""
         property bool customizationSupported: true
         property bool ccRpiAvailable: false
@@ -37,6 +38,8 @@ TestCase {
         property bool secureBootEnabled: false
         property bool passwordlessSudoAvailable: false
         property bool userRequired: false
+        property bool eulaRequired: false
+        property bool eulaAccepted: false
         property bool hostnameConfigured: false
         property bool localeConfigured: false
         property bool userConfigured: false
@@ -105,6 +108,7 @@ TestCase {
 
     function init() {
         fakeContainer.selectedOsName = ""
+        fakeContainer.selectedOsId = ""
         step = stepComponent.createObject(testCase)
         verify(step, "the step was created")
         advanced.target = step
@@ -138,7 +142,7 @@ TestCase {
             tryVerify(function () { return step.oslist.count === 1 })
         }
         step.oslist.currentIndex = 0
-        fakeContainer.selectedOsName = "Raspberry Pi OS (64-bit)"
+        verify(step.selectOSitem(anOs, false, false))
         tryVerify(function () { return step.nextButtonEnabled }, 3000,
                   "the step would let us move on")
     }
@@ -255,6 +259,7 @@ TestCase {
         ImageWriterSingleton.refreshOsListFrom(repo)
         tryVerify(function () { return !step.osListUnavailable && step.oslist.count === 0 })
         verify(!step.nextButtonEnabled)
+        compare(fakeContainer.selectedOsId, "")
         verify(findChild(step, "osListRetryButton").visible)
     }
 

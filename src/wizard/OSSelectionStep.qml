@@ -21,15 +21,32 @@ WizardStepBase {
     title: qsTr("Choose a firmware image")
     subtitle: qsTr("Select the firmware release to install on your gateway")
     showNextButton: true
-    // Disable Next until a concrete OS has been selected
-    nextButtonEnabled: !osListUnavailable && oslist.count > 0 && firmwareSelected
-    property bool firmwareSelected: oslist.currentIndex !== -1 && wizardContainer.selectedOsName.length > 0
-    
+    nextButtonEnabled: !osListUnavailable && oslist.count > 0 && !!wizardContainer
+                       && wizardContainer.selectedOsId.length > 0
+
+    readonly property var osCapabilities: [
+        "customizationSupported", "piConnectAvailable", "secureBootAvailable",
+        "passwordlessSudoAvailable", "userRequired", "eulaRequired",
+        "ccRpiAvailable", "ifAndFeaturesAvailable"
+    ]
+
+    // The one place a choice of OS is recorded. A capability not named is
+    // off, so nothing is inherited from the image chosen before.
+    function recordOsChoice(id, name, capabilities) {
+        var c = root.wizardContainer
+        c.selectedOsId = id
+        c.selectedOsName = name
+        for (var i = 0; i < root.osCapabilities.length; i++) {
+            var capability = root.osCapabilities[i]
+            c[capability] = capabilities[capability] === true
+        }
+        c.eulaAccepted = false
+    }
+
     property alias oslist: oslist
     property alias osswipeview: osswipeview
     property string categorySelected: ""
     property bool modelLoaded: false
-    
     // Property to trigger cache status re-evaluation when cache changes
     property int cacheStatusVersion: 0
     
@@ -129,10 +146,8 @@ WizardStepBase {
             onOsListPreparedHandler()
         }
         function onOsListUnavailableChanged() {
-            if (root.osListUnavailable) {
+            if (root.osListUnavailable)
                 root.modelLoaded = false
-                root.firmwareSelected = false
-            }
             onOsListPreparedHandler()
         }
         function onHwFilterChanged() {
@@ -368,7 +383,21 @@ WizardStepBase {
             Accessible.name: delegateItem.name + ". " + delegateItem.description + (delegateItem.release_date !== "" ? ". " + qsTr("Released: %1").arg(delegateItem.release_date) : "")
             Accessible.focusable: true
             Accessible.ignored: false
-            
+            Accessible.selectable: true
+            // The chosen OS, not the highlight the arrow keys move.
+            Accessible.selected: !!root.wizardContainer && delegateItem.name !== ""
+                                 && root.wizardContainer.selectedOsName === delegateItem.name
+            // Switch access and voice control select by action, not by key.
+            // As a click: selects without advancing, unlike Return.
+            Accessible.onPressAction: delegateItem.activate()
+
+            function activate() {
+                if (delegateItem.parentListView) {
+                    delegateItem.parentListView.currentSelectionIsFromMouse = true
+                    delegateItem.parentListView.itemSelected(delegateItem.index, delegateItem)
+                }
+            }
+
             Rectangle {
                 id: osbgrect
                 anchors.left: parent.left
@@ -400,14 +429,7 @@ WizardStepBase {
                         }
                     }
 
-                    onClicked: {
-                        // Trigger the itemSelected signal to handle selection with scroll preservation
-                        if (delegateItem.parentListView) {
-                            // Set flag to indicate this is a mouse click
-                            delegateItem.parentListView.currentSelectionIsFromMouse = true
-                            delegateItem.parentListView.itemSelected(delegateItem.index, delegateItem)
-                        }
-                    }
+                    onClicked: delegateItem.activate()
                     
                     onDoubleClicked: {
                         // Double-click acts like pressing Return - select and advance
@@ -660,6 +682,7 @@ WizardStepBase {
                     description: qsTr("Go back to main menu"),
                     tooltip: "",
                     website: "",
+                    eula_url: "",
                     init_format: "",
                     capabilities: "",
                     devices: []
@@ -718,28 +741,26 @@ WizardStepBase {
                 typeof(model.bmap_url) != "undefined" ? model.bmap_url : ""
             )
             ImageWriterSingleton.setSWCapabilitiesList(model.capabilities)
+            ImageWriterSingleton.setEulaUrl(typeof(model.eula_url) === "string" ? model.eula_url : "")
 
-            root.wizardContainer.selectedOsName = model.name
-            root.wizardContainer.customizationSupported = ImageWriterSingleton.imageSupportsCustomization()
-            root.wizardContainer.piConnectAvailable = ImageWriterSingleton.checkSWCapability("rpi_connect")
-            root.wizardContainer.secureBootAvailable = ImageWriterSingleton.checkSWCapability("secure_boot") || ImageWriterSingleton.isSecureBootForcedByCliFlag() || ImageWriterSingleton.getDebugForceSecureBoot()
-            root.wizardContainer.passwordlessSudoAvailable = ImageWriterSingleton.checkSWCapability("passwordless_sudo")
-            root.wizardContainer.userRequired = ImageWriterSingleton.imageRequiresUser()
-            root.wizardContainer.ccRpiAvailable = ImageWriterSingleton.imageSupportsCcRpi()
-
-            // Check if any interface/feature capabilities are available (requires both HW and SW support).
-            // Gated on the OS being able to apply the toggles at all: cloud-init via cc_raspberry_pi,
-            // or rpi-preseed natively via raspi-config.
-            if (ImageWriterSingleton.imageSupportsInterfaceCustomisation()) {
-                var hasAnyIfFeatures = ImageWriterSingleton.checkHWAndSWCapability("i2c") ||
-                                       ImageWriterSingleton.checkHWAndSWCapability("spi") ||
-                                       ImageWriterSingleton.checkHWAndSWCapability("onewire") ||
-                                       ImageWriterSingleton.checkHWAndSWCapability("serial") ||
-                                       ImageWriterSingleton.checkHWAndSWCapability("usb_otg")
-                root.wizardContainer.ifAndFeaturesAvailable = hasAnyIfFeatures
-            } else {
-                root.wizardContainer.ifAndFeaturesAvailable = false
-            }
+            // Interfaces need both the board and the image, and an image
+            // that can apply them: cc_raspberry_pi, or rpi-preseed.
+            var interfaces = ImageWriterSingleton.imageSupportsInterfaceCustomisation() && (
+                ImageWriterSingleton.checkHWAndSWCapability("i2c") ||
+                ImageWriterSingleton.checkHWAndSWCapability("spi") ||
+                ImageWriterSingleton.checkHWAndSWCapability("onewire") ||
+                ImageWriterSingleton.checkHWAndSWCapability("serial") ||
+                ImageWriterSingleton.checkHWAndSWCapability("usb_otg"))
+            root.recordOsChoice(model.url, model.name, {
+                customizationSupported: ImageWriterSingleton.imageSupportsCustomization(),
+                piConnectAvailable: ImageWriterSingleton.checkSWCapability("rpi_connect"),
+                secureBootAvailable: ImageWriterSingleton.checkSWCapability("secure_boot") || ImageWriterSingleton.isSecureBootForcedByCliFlag() || ImageWriterSingleton.getDebugForceSecureBoot(),
+                passwordlessSudoAvailable: ImageWriterSingleton.checkSWCapability("passwordless_sudo"),
+                userRequired: ImageWriterSingleton.imageRequiresUser(),
+                eulaRequired: ImageWriterSingleton.imageRequiresEula(),
+                ccRpiAvailable: ImageWriterSingleton.imageSupportsCcRpi(),
+                ifAndFeaturesAvailable: interfaces
+            })
 
             // Clean up incompatible settings from customizationSettings based on OS capabilities
             if (!root.wizardContainer.piConnectAvailable) {
@@ -779,7 +800,6 @@ WizardStepBase {
             ImageWriterSingleton.removePersistedCustomisationSetting("enableSerial")
             ImageWriterSingleton.removePersistedCustomisationSetting("enableUsbGadget")
 
-            root.firmwareSelected = true
             if (fromMouse) {
                 Qt.callLater(function() { _highlightMatchingEntryInCurrentView(model) })
             }
@@ -851,6 +871,7 @@ WizardStepBase {
                 entry.icon = String(entry.icon || "")
                 entry.subitems_url = String(entry.subitems_url || "")
                 entry.website = String(entry.website || "")
+                entry.eula_url = String(entry.eula_url || "")
                 entry.tooltip = String(entry.tooltip || "")
 
                 if (typeof entry.capabilities === "string") {
@@ -876,6 +897,11 @@ WizardStepBase {
         }
         // Always reload to reflect cache status changes and updates from backend
         var osSuccess = root.osmodel.reload()
+        if ((!osSuccess || root.osmodel.rowCount() === 0)
+                && wizardContainer && wizardContainer.selectedOsId !== "") {
+            ImageWriterSingleton.setSrc("")
+            root.recordOsChoice("", "", {})
+        }
         if (osSuccess && !modelLoaded) {
             modelLoaded = true
             var o = JSON.parse(ImageWriterSingleton.getFilteredOSlist())

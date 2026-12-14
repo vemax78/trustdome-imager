@@ -34,6 +34,10 @@
   <string>NSApplication</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key>
   <true/>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>macOS only tells an app the name of your Wi-Fi network when it may use your location. TrustDome Imager uses the name to fill in Wi-Fi settings, and does not read or store where you are.</string>
+  <key>NSLocationUsageDescription</key>
+  <string>macOS only tells an app the name of your Wi-Fi network when it may use your location. TrustDome Imager uses the name to fill in Wi-Fi settings, and does not read or store where you are.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

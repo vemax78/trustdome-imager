@@ -748,8 +748,8 @@ Please check your network connection and try again.</source>
 <context>
     <name>DownloadThread</name>
     <message>
-        <source>Please verify if &apos;TrustDome Imager&apos; is allowed access to &apos;removable volumes&apos; in privacy settings (under &apos;files and folders&apos; or alternatively give it &apos;full disk access&apos;).</source>
-        <translation>Verifica se a &apos;TrustDome Imager&apos; è consentito l&apos;accesso a &apos;volumi rimovibili&apos; nelle impostazioni privacy (in &apos;file e cartelle&apos; o in alternativa concedi &apos;accesso completo al disco&apos;).</translation>
+        <source>Please allow &apos;TrustDome Imager&apos; under Full Disk Access in System Settings, in Privacy &amp; Security, then try again. macOS may ask you to reopen TrustDome Imager.</source>
+        <translation>Consenti a TrustDome Imager l’accesso completo al disco in Impostazioni di Sistema, nella sezione Privacy e sicurezza, quindi riprova. macOS potrebbe chiederti di riaprire TrustDome Imager.</translation>
     </message>
     <message>
         <source>Cannot open storage device &apos;%1&apos;.</source>

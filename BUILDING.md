@@ -7,7 +7,7 @@
 - Install the build dependencies (Debian used as an example):
 
 ```sh
-sudo apt install --no-install-recommends build-essential cmake git libgnutls28-dev
+sudo apt install --no-install-recommends build-essential cmake git ninja-build pkg-config libgnutls28-dev libgpgme-dev libudev-dev
 ```
 
 #### Get the source
@@ -25,11 +25,14 @@ sudo ./qt/build-qt.sh
 This will build and install the version of Qt preferred for Raspberry Pi Imager into /opt/Qt/<version>. You must use `sudo` for the installation step to complete.
 
 The source build applies the Qt fontconfig fallback fix from `qt/patches`.
-For a prebuilt Qt toolkit, use Qt 6.11.3 or later with the upstream fix
-for fallback fonts that have no charset. Use a fresh build directory when
+For a prebuilt toolkit, use Qt 6.12.0, which includes the upstream Fontconfig
+fallback fix for fonts without a charset. Use a fresh build directory when
 changing Qt versions so CMake resolves the new toolkit.
 
 #### Build the AppImage
+
+The [AppImage signing guide](doc/linux-appimage-signing.md) describes the
+key and fingerprint settings for a signed release.
 
 ```sh
 ./create-appimage.sh
@@ -47,7 +50,7 @@ release on multiple machines.
 #### Get dependencies
 
 - Get the Qt online installer from: https://www.qt.io/download-open-source
-  - During installation, choose Qt 6.11 with Mingw64 64-bit toolchain.
+  - During installation, choose Qt 6.12 with Mingw64 64-bit toolchain.
 - For building the installer, install Inno Setup 6.5 or later 6.x (Inno Setup 7 is not yet supported): https://jrsoftware.org/isdl.php
 - Install Visual Studio Code (or a derivative) and the Qt Extension Pack.
 - It is assumed you already have a valid code signing certificate, and the Windows 10 Kit (SDK) installed.
@@ -60,7 +63,7 @@ Without these the suite still passes; it just covers a good deal less, and
 says so in each skip.
 
 - **Git for Windows** supplies a POSIX userland: `tar`, `gzip`, `bzip2`,
-  `openssl`, `ssh-keygen`, `dd`, `truncate`. Its `usrin` is deliberately not
+  `openssl`, `ssh-keygen`, `dd`, `truncate`. Its `usr/bin` is deliberately not
   on PATH -- it would shadow Windows' own `find.exe` and `sort.exe` -- so the
   suite looks there directly.
 - **MSYS2** supplies the rest: `xz`, `zstd`, and `mtools` (`mformat`, `mmd`,
@@ -75,11 +78,10 @@ says so in each skip.
 
 Run the suite with `ctest --test-dir <build dir> -j4`.
 
-Some cases need an elevated shell: the imager's own manifest asks for
-administrator, so nothing can start the shipping binary without it. Run an
-elevated pass **as well as** an ordinary one, not instead of it -- an elevated
-token reads straight through a deny ACE, so the cases about refused
-permissions skip when it holds.
+Run the suite in an ordinary shell to cover access-denied cases. Cases that
+need an elevated shell also need a separate run. See the
+[Windows helper documentation](doc/windows-privileged-helper-dev.md) for
+configuring the signer organisation and running the privileged helper.
 
 #### Building
 
@@ -87,7 +89,7 @@ Building Raspberry Pi Imager on Windows is best done with Visual Studio Code (or
 
 - Open Visual Studio Code, and select 'Clone repo'. Give it the git url of this project.
 - Open the CMake plugin settings, and set the following Configure Args:
-  - `-DQt6_ROOT=C:\Qt\6.11.2\mingw_64` - or the equivalent path you installed Qt 6.11 to.
+  - `-DQt6_ROOT=C:\Qt\6.12.0\mingw_64` - or the equivalent path you installed Qt 6.12 to.
   - `-DMINGW64_ROOT=C:\Qt\Tools\mingw1310_64` - or the equivalent path you installed mingw64 to.
   - `-DENABLE_INNO_INSTALLER=ON` - to enable the Inno Setup installer, rather than the legacy NSIS installer.
   - `-DIMAGER_SIGNED_APP=ON` - to enable code signing for redistribution.
@@ -114,14 +116,15 @@ Building Raspberry Pi Imager on macOS is best done with Visual Studio Code (or a
 
 - Open Visual Studio Code, and select 'Clone repo'. Give it the git url of this project.
 - Open the CMake plugin settings, and set the following Configure Args:
-  - `-DQt6_ROOT=/opt/Qt/6.9.1/macos` - or the equivalent path you installed Qt 6.9 to.
+  - `-DQt6_ROOT=/opt/Qt/6.12.0/macos` - or the equivalent path you installed Qt 6.12 to.
   - `-DIMAGER_SIGNED_APP=ON` - to enable code signing.
+  - `-DRPI_IMAGER_MACOS_TEAM_ID=<team-id>` to pin the Developer ID Team ID on the writer.
   - `-DIMAGER_SIGNING_IDENTITY=$cn` - to specify the Developer ID Certificate Common Name.
   - `-DIMAGER_NOTARIZE_APP=ON` - to enable automatic notarization for distribution to others.
   - `-DIMAGER_NOTARIZE_KEYCHAIN_PROFILE=notarytool-password` - specify the name of the keychain item containing your Apple ID credentials for notarizing.
 - In the CMake plugin tab, ensure you have selected the `MinSizeRel` variant if you intend to distribute to others.
 - In the CMake plugin tab, select the 'rpi_imager' target, and build it
-- Your resultant DMG will be located at `$WORKSPACE/build/TrustDome Imager-$VERSION.dmg`
+- Your resultant DMG will be located at `$WORKSPACE/build/imager_$VERSION.dmg` (the version without its leading `v`)
 
 ### Linux embedded (netboot) build
 
