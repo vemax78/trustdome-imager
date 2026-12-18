@@ -1,0 +1,4 @@
+analyzer:
+  exclude:
+    # CMake FetchContent downloads third-party sources and examples under _deps.
+    - "**/_deps/**"
