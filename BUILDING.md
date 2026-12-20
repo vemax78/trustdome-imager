@@ -39,11 +39,10 @@ key and fingerprint settings for a signed release.
 ./TrustDome_Imager-*-desktop-$(uname -m).AppImage
 ```
 
-TrustDome Imager reports its version as `YY.MM.build`. CMake takes the
-local build minute at configuration and encodes it with the same formula
-as the TrustDome client and gateway. Set `SOURCE_DATE_EPOCH` to an agreed
-build instant and use the same local time zone when packaging the same
-release on multiple machines.
+TrustDome Imager reports its version as `YY.MM.build`. CMake captures the
+build minute in UTC at configuration and encodes it with the same formula
+as the TrustDome client and gateway. Set `SOURCE_DATE_EPOCH` to the same
+build instant when packaging one release on multiple machines.
 
 ### Windows
 

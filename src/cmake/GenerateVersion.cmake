@@ -4,16 +4,16 @@
 # Expected -D inputs:
 #   GIT_EXECUTABLE   — path to git
 #   SOURCE_DIR       — source tree (for the embedded clock floor)
-#   BUILD_DATE       — local build minute in YYYY-MM-DD-HH-MM format (optional)
+#   BUILD_DATE       — UTC build minute in YYYY-MM-DD-HH-MM format (optional)
 #   OUTPUT_DIR       — directory for generated files
 
 find_package(Git QUIET)
 
 if(NOT DEFINED BUILD_DATE)
-    string(TIMESTAMP BUILD_DATE "%Y-%m-%d-%H-%M")
+    string(TIMESTAMP BUILD_DATE "%Y-%m-%d-%H-%M" UTC)
 endif()
 if(NOT BUILD_DATE MATCHES "^[0-9][0-9][0-9][0-9](-[0-9][0-9])(-[0-9][0-9])(-[0-9][0-9])(-[0-9][0-9])$")
-    message(FATAL_ERROR "Expected a build date in YYYY-MM-DD-HH-MM format")
+    message(FATAL_ERROR "Expected a UTC build date in YYYY-MM-DD-HH-MM format")
 endif()
 string(REPLACE "-" ";" date_parts "${BUILD_DATE}")
 list(GET date_parts 0 year)

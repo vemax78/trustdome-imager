@@ -71,9 +71,9 @@ endif()
 
 find_package(Git QUIET)
 
-# Capture the local build minute once per configuration, for both the
+# Capture the UTC build minute once per configuration, for both the
 # executable and the platform packages. CMake honours SOURCE_DATE_EPOCH.
-string(TIMESTAMP IMAGER_BUILD_DATE "%Y-%m-%d-%H-%M")
+string(TIMESTAMP IMAGER_BUILD_DATE "%Y-%m-%d-%H-%M" UTC)
 # Generates:
 #   imager_version.h          — C++ header with #define IMAGER_VERSION_STR
 #   imager_version_vars.cmake — CMake include file for build-time template substitution
