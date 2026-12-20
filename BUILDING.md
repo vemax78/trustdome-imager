@@ -39,6 +39,9 @@ key and fingerprint settings for a signed release.
 ./TrustDome_Imager-*-desktop-$(uname -m).AppImage
 ```
 
+The [Linux packaging guide](doc/linux-build.md#4-appimages--build-in-the-chroot-pack-on-the-host)
+explains the pinned AppImage tools, SHA-256 verification, offline cache and build receipt.
+
 TrustDome Imager reports its version as `YY.MM.build`. CMake captures the
 build minute in UTC at configuration and encodes it with the same formula
 as the TrustDome client and gateway. Set `SOURCE_DATE_EPOCH` to the same

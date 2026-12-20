@@ -438,39 +438,6 @@ ensure_debian_build_deps() {
 }
 
 # AppImage type2 runtime for a target image arch (x86_64|aarch64|armhf).
-# appimagetool embeds a runtime as the AppImage's ELF header. The ARCH env var
-# alone is unreliable for cross-arch packing (it falls back to the tool's own
-# x86_64 runtime), so we pass an explicit --runtime-file. Cached under
-# appimage-tools/ and fetched from the type2-runtime project on cache miss.
-appimage_runtime_file() {
-	_img_arch=$(normalize_image_arch "$1")
-	_tools="${APPIMAGE_TOOLS_DIR:-$TOP/appimage-tools}"
-	_dest="$_tools/runtime-$_img_arch"
-
-	if [ -f "$_dest" ] && [ -s "$_dest" ]; then
-		printf '%s\n' "$_dest"
-		return 0
-	fi
-
-	mkdir -p "$_tools"
-	_url="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-$_img_arch"
-	if command -v curl >/dev/null 2>&1; then
-		curl -fL -o "$_dest" "$_url" || { rm -f "$_dest"; return 1; }
-	elif command -v wget >/dev/null 2>&1; then
-		wget -O "$_dest" "$_url" || { rm -f "$_dest"; return 1; }
-	else
-		echo "appimage-runtime: neither curl nor wget available" >&2
-		return 1
-	fi
-
-	if [ ! -s "$_dest" ]; then
-		rm -f "$_dest"
-		return 1
-	fi
-	chmod +x "$_dest" 2>/dev/null || true
-	printf '%s\n' "$_dest"
-}
-
 # Host/tool arch for linuxdeploy and appimagetool (AppImage arch of the builder machine).
 # Pass APPIMAGE_TOOL_ARCH as a Debian arch (amd64) or image arch (x86_64) when the
 # target AppImage arch differs, e.g. cross-builds via chroot on an amd64 host.
@@ -525,42 +492,122 @@ prepare_appdir_for_appimagetool() {
 	return 1
 }
 
-# Download an AppImage helper tool to $1 (dest) from $2 (url) if missing.
-appimage_download_tool() {
-	_dest=$1
-	_url=$2
-	[ -f "$_dest" ] && return 0
-	echo "Downloading $(basename "$_dest")..."
-	curl -L -o "$_dest" "$_url" || { rm -f "$_dest"; return 1; }
-	chmod +x "$_dest"
-}
-
-# Pack an AppDir into an AppImage with appimagetool, embedding the target-arch
-# runtime (mandatory for cross-pack; ARCH alone falls back to the tool's own).
-# Args: <appimagetool> <appdir> <output> <target-img-arch> <tool-img-arch> <desktop-id>
-appimage_pack_with_tool() {
-	_tool=$1
-	_appdir=$2
-	_out=$3
-	_tarch=$4
-	_toolarch=$5
-	_desktop=$6
-
-	export APPIMAGE_EXTRACT_AND_RUN=1
-	prepare_appdir_for_appimagetool "$_appdir" "$_desktop" || return 1
-	echo "Creating AppImage with appimagetool ($_toolarch) for target $_tarch..."
-	if _runtime=$(appimage_runtime_file "$_tarch"); then
-		echo "Using AppImage runtime for $_tarch: $_runtime"
-		ARCH="$_tarch" "$_tool" --runtime-file "$_runtime" "$_appdir" "$_out"
-	elif [ "$_tarch" = "$_toolarch" ]; then
-		echo "Warning: no runtime file for $_tarch; using appimagetool default (native arch)" >&2
-		ARCH="$_tarch" "$_tool" "$_appdir" "$_out"
-	else
-		echo "Error: could not obtain AppImage runtime for $_tarch (required for cross-pack)" >&2
-		echo "  Place it at appimage-tools/runtime-$_tarch or enable network access." >&2
+# Verify the private copy and add its identity to the packaging receipt.
+appimage_stage_asset() (
+	_asset=$1
+	_entry=$(awk -v asset="$_asset" '
+		$0 !~ /^#/ && $2 == asset { if (NF != 4) exit 1; print; count++ }
+		END { if (count != 1) exit 1 }
+	' "$APPIMAGE_TOOL_STAGE/.lock") || {
+		echo "AppImage: expected one lock entry for $_asset" >&2
+		return 1
+	}
+	IFS="$(printf '\t')" read -r _digest _ _version _url <<EOF
+$_entry
+EOF
+	case "$_digest" in
+		""|*[!0-9a-f]*) echo "AppImage: invalid SHA-256 for $_asset" >&2; return 1 ;;
+	esac
+	if [ "${#_digest}" -ne 64 ]; then
+		echo "AppImage: invalid SHA-256 for $_asset" >&2
 		return 1
 	fi
+
+	_cached="$APPIMAGE_TOOL_CACHE/$_digest/$_asset"
+	_staged="$APPIMAGE_TOOL_STAGE/$_asset"
+	if [ -e "$_cached" ] || [ -L "$_cached" ]; then
+		if [ -L "$_cached" ] || [ ! -f "$_cached" ]; then
+			echo "AppImage: expected a regular cache file at $_cached" >&2
+			return 1
+		fi
+		cp -- "$_cached" "$_staged" || return 1
+	else
+		echo "Downloading pinned AppImage input: $_asset ($_version)"
+		curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 \
+			-H 'Accept: application/octet-stream' -o "$_staged" -- "$_url" || return 1
+	fi
+
+	_actual=$(sha256sum < "$_staged") || return 1
+	if [ "${_actual%% *}" != "$_digest" ]; then
+		echo "AppImage: SHA-256 mismatch for $_asset (expected $_digest, got ${_actual%% *})" >&2
+		echo "AppImage: cache entry for this input: $_cached" >&2
+		return 1
+	fi
+
+	if [ ! -e "$_cached" ]; then
+		mkdir -p -- "${_cached%/*}" || return 1
+		# Publish only complete, verified files. Both paths are on the cache filesystem.
+		_pending=$(mktemp "$APPIMAGE_TOOL_STAGE/.cache.XXXXXX") || return 1
+		cp -- "$_staged" "$_pending" && mv -fT -- "$_pending" "$_cached" || return 1
+	fi
+	chmod 0500 -- "$_staged" || return 1
+	printf '%s\n' "$_entry" >> "$APPIMAGE_TOOL_STAGE/build-tools.tsv"
+)
+
+# Args: <target-img-arch> <tool-img-arch> <packaging-stage> <desktop|cli>
+appimage_stage_tools() {
+	LINUXDEPLOY=""
+	[ "$3" = build ] && return 0
+
+	APPIMAGE_TOOL_CACHE="${APPIMAGE_TOOLS_DIR:-$TOP/appimage-tools}"
+	mkdir -p -- "$APPIMAGE_TOOL_CACHE" || return 1
+	APPIMAGE_TOOL_CACHE=$(cd "$APPIMAGE_TOOL_CACHE" && pwd -P) || return 1
+	APPIMAGE_TOOL_STAGE=$(mktemp -d "$APPIMAGE_TOOL_CACHE/.stage.XXXXXX") || return 1
+	trap 'rm -rf -- "$APPIMAGE_TOOL_STAGE"' 0
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	cp -- "$TOP/debian/appimage-tools.lock" "$APPIMAGE_TOOL_STAGE/.lock" || return 1
+	printf '# sha256\tfilename\tversion\tsource_url\n' > "$APPIMAGE_TOOL_STAGE/build-tools.tsv" || return 1
+
+	appimage_stage_asset "appimagetool-$2.AppImage" || return 1
+	appimage_stage_asset "runtime-$1" || return 1
+	APPIMAGETOOL="$APPIMAGE_TOOL_STAGE/appimagetool-$2.AppImage"
+	APPIMAGE_RUNTIME="$APPIMAGE_TOOL_STAGE/runtime-$1"
+
+	# Manual deployment in split, cross, and armhf builds needs no linuxdeploy.
+	if [ "$3" = all ] && [ "$1" = "$2" ] && [ "$2" != armhf ]; then
+		appimage_stage_asset "linuxdeploy-$2.AppImage" || return 1
+		LINUXDEPLOY="$APPIMAGE_TOOL_STAGE/linuxdeploy-$2.AppImage"
+		if [ "$4" = desktop ]; then
+			appimage_stage_asset "linuxdeploy-plugin-qt-$2.AppImage" || return 1
+		fi
+	fi
 }
+
+appimage_verify_tool_stage() (
+	cd "$APPIMAGE_TOOL_STAGE" || return 1
+	awk '!/^#/ { print $1 "  " $2 }' build-tools.tsv | sha256sum --check --strict --quiet
+)
+
+# linuxdeploy probes every executable plugin it finds, even unselected ones.
+appimage_run_linuxdeploy() (
+	appimage_verify_tool_stage || return 1
+	printf '%s\n' "$PWD:$PATH" | tr ':' '\n' | while IFS= read -r _dir; do
+		for _plugin in "${_dir:-.}"/linuxdeploy-plugin-*; do
+			if [ -f "$_plugin" ] && [ -x "$_plugin" ]; then
+				echo "AppImage: unexpected linuxdeploy plugin outside the locked tool directory: $_plugin" >&2
+				exit 1
+			fi
+		done
+	done || return 1
+
+	unset APPIMAGE APPDIR
+	APPIMAGE_EXTRACT_AND_RUN=1 "$LINUXDEPLOY" "$@"
+)
+
+# Embed the verified target runtime in both native and cross-architecture packs.
+# Args: <appdir> <output> <target-img-arch> <desktop-id> [appimagetool options]
+appimage_pack_with_tool() (
+	_appdir=$1
+	_out=$2
+	_tarch=$3
+	_desktop=$4
+	shift 4
+	appimage_verify_tool_stage || return 1
+	prepare_appdir_for_appimagetool "$_appdir" "$_desktop" || return 1
+	ARCH="$_tarch" APPIMAGE_EXTRACT_AND_RUN=1 \
+		"$APPIMAGETOOL" --runtime-file "$APPIMAGE_RUNTIME" "$@" "$_appdir" "$_out"
+)
 
 # Libraries that must always come from the host system and are never bundled.
 # Bundling these couples the AppImage to the build host's C library, graphics

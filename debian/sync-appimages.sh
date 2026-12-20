@@ -43,10 +43,10 @@ copy_one() {
 	fi
 
 	cp -f "$src" "$DEST/$(basename "$src")"
-	# The SBOM sidecars travel with the AppImage; stage-appimages.sh needs them.
-	for _fmt in spdx cdx; do
-		if [ -f "$src.$_fmt.json" ]; then
-			cp -f "$src.$_fmt.json" "$DEST/"
+	# Keep the packaging receipt alongside the SBOMs in the release cache.
+	for _sidecar in spdx.json cdx.json build-tools.tsv; do
+		if [ -f "$src.$_sidecar" ]; then
+			cp -f "$src.$_sidecar" "$DEST/"
 		fi
 	done
 	ln -sfn "$(basename "$src")" "$DEST/$dest_name"

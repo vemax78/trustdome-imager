@@ -238,19 +238,31 @@ this split is the part most worth understanding:
 - **pack** (`APPIMAGE_PACKAGING=pack`, on the host) wraps that AppDir into an
   AppImage with `appimagetool`.
 
-Packing runs on the host because `linuxdeploy` and `appimagetool` are themselves
-AppImages and must match the machine executing them, not the target. Hence
-`APPIMAGE_TOOL_ARCH=$HOST_ARCH` while `--arch` names the target.
+The executable tools match the host architecture (`APPIMAGE_TOOL_ARCH`).
+The embedded Type 2 runtime matches the target (`--arch`). Both Desktop and
+CLI always pass the verified runtime explicitly, including on native builds
+and when signing. Native standalone Desktop builds also use pinned
+`linuxdeploy` and its Qt plugin on x86_64 and aarch64. The CLI uses the
+same `linuxdeploy` release on those hosts. Split builds use manual deployment
+and acquire packaging tools in the pack stage.
 
-The cross-pack trap: **`appimagetool` silently embeds its own (host) runtime
-when `ARCH` is all you pass.** `appimage_pack_with_tool()` therefore always
-passes an explicit `--runtime-file`, fetched from the AppImage `type2-runtime`
-project and cached in `appimage-tools/runtime-<arch>`. If the runtime cannot be
-obtained for a cross-pack, the build fails rather than producing a mislabelled
-AppImage. `release.sh status` re-checks staged AppImages with `file(1)` and
-flags any whose ELF header is the wrong architecture.
+[`debian/appimage-tools.lock`](../debian/appimage-tools.lock) records the source
+URL, release or asset ID, and expected SHA-256 per architecture. The scripts
+verify both cached and downloaded files in a private staging directory.
+The cache defaults to `appimage-tools/<sha256>/<filename>` under the source tree
+and can be relocated with `APPIMAGE_TOOLS_DIR`. For offline packing, copy the
+verified cache entries to the builder before running the pack stage.
+A missing download or invalid cache entry stops packaging. To recover from a
+digest mismatch, inspect and remove the exact cache entry shown in the error
+before retrieving the locked asset again. Keep the builder's working
+directory and PATH free of additional `linuxdeploy-plugin-*` executables.
 
-`linuxdeploy` has no armhf build, so armhf always goes through `appimagetool`.
+The pack step writes `<artifact>.build-tools.tsv` beside each AppImage and its
+SBOMs. The receipt contains only the verified inputs selected for that
+invocation. The Debian release cache copies it alongside the AppImage. When
+updating a pin, verify the upstream release or asset ID and compare each
+downloaded file to the publisher's digest when available. Run
+`sh debian/test-appimage-tools.sh` for the offline cache and packaging tests.
 
 `debian/sync-appimages.sh` then copies the versioned
 `imager{,-cli}_<version>_<deb-arch>.AppImage` into
@@ -359,10 +371,9 @@ With rootless chroots working there is rarely a reason to use it.
 
 ## Troubleshooting
 
-**`release.sh status` shows `!!` against a staged AppImage.** Its embedded
-runtime is the wrong architecture. Confirm with `file .debian/appimages/<arch>/*.AppImage`
-and rebuild; do not ship it. Check that `appimage-tools/runtime-<arch>` exists
-and is non-empty.
+**`release.sh status` shows `!!` against a staged AppImage.** Check the ELF
+architecture with `file .debian/appimages/<arch>/*.AppImage` and compare the
+target runtime in the build receipt with the required architecture.
 
 **`mmdebstrap not installed`.** `sudo apt install mmdebstrap`.
 

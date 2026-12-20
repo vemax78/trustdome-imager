@@ -79,9 +79,11 @@ TOP="$SCRIPT_DIR"
 # shellcheck disable=SC1091
 . "$TOP/debian/lib.sh"
 export_cmake_parallel
-sh "$TOP/debian/fetch-vendor-deps.sh"
 
 APPIMAGE_PACKAGING=${APPIMAGE_PACKAGING:-all}
+if [ "$APPIMAGE_PACKAGING" != pack ]; then
+    sh "$TOP/debian/fetch-vendor-deps.sh"
+fi
 TOOL_ARCH=$(appimage_resolve_tool_arch)
 
 echo "Building CLI-only AppImage for architecture: $ARCH (packaging tools: $TOOL_ARCH, mode: $APPIMAGE_PACKAGING)"
@@ -234,31 +236,11 @@ BUILD_TYPE="MinSizeRel"  # Optimize for size
 APPDIR="$PWD/AppDir-cli-$ARCH"
 OUTPUT_FILE="$PWD/$(appimage_release_name imager-cli "$GIT_VERSION" "$ARCH")"
 
-# Tools directory for downloaded binaries
-TOOLS_DIR="$PWD/appimage-tools"
-mkdir -p "$TOOLS_DIR"
-
-# Download linuxdeploy and plugins if they don't exist
-echo "Ensuring linuxdeploy tools are available..."
-
-# Choose packaging tools for the machine running this script (TOOL_ARCH).
-LINUXDEPLOY=""
-APPIMAGETOOL=""
-# linuxdeploy has no armhf build; those targets fall back to appimagetool below.
-if [ "$ARCH" = "$TOOL_ARCH" ] && { [ "$TOOL_ARCH" = "x86_64" ] || [ "$TOOL_ARCH" = "aarch64" ]; }; then
-    LINUXDEPLOY="$TOOLS_DIR/linuxdeploy-$TOOL_ARCH.AppImage"
-    appimage_download_tool "$LINUXDEPLOY" \
-        "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-$TOOL_ARCH.AppImage"
-fi
-
-APPIMAGETOOL="$TOOLS_DIR/appimagetool-$TOOL_ARCH.AppImage"
-appimage_download_tool "$APPIMAGETOOL" \
-    "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-$TOOL_ARCH.AppImage"
-
 if [ "$APPIMAGE_PACKAGING" = pack ] && [ ! -d "$APPDIR/usr/bin" ]; then
     echo "Error: AppDir missing for pack stage: $APPDIR" >&2
     exit 1
 fi
+appimage_stage_tools "$ARCH" "$TOOL_ARCH" "$APPIMAGE_PACKAGING" cli
 
 # Set up build directory; the pack stage needs it too for the SBOM
 BUILD_DIR="build-cli-$ARCH"
@@ -385,8 +367,8 @@ fi
 
 # linuxdeploy only deploys here: the SBOM hashes the AppDir, so nothing may
 # change it between the SBOM and packing.
-if [ -n "$LINUXDEPLOY" ] && [ -f "$LINUXDEPLOY" ] && [ "$ARCH" = "$TOOL_ARCH" ] && [ "$APPIMAGE_PACKAGING" = all ]; then
-    LD_LIBRARY_PATH="$QT_DIR/lib:$LD_LIBRARY_PATH" "$LINUXDEPLOY" --appdir="$APPDIR" \
+if [ -n "$LINUXDEPLOY" ]; then
+    LD_LIBRARY_PATH="$QT_DIR/lib:$LD_LIBRARY_PATH" appimage_run_linuxdeploy --appdir="$APPDIR" \
         --desktop-file="$APPDIR/usr/share/applications/com.raspberrypi.rpi-imager-cli.desktop" \
         --exclude-library="libwayland-*" \
         --exclude-library="libX11*" \
@@ -422,23 +404,13 @@ echo "Creating CLI-only AppImage..."
 rm -f "$PWD/rpi-imager-cli.AppImage"
 rm -f "$PWD/rpi-imager-cli-$ARCH.AppImage"
 
-if [ -n "${APPIMAGETOOL:-}" ] && [ -f "$APPIMAGETOOL" ]; then
-    appimage_pack_with_tool "$APPIMAGETOOL" "$APPDIR" "$OUTPUT_FILE" \
-        "$ARCH" "$TOOL_ARCH" com.raspberrypi.rpi-imager-cli || exit 1
-else
-    # Manual AppImage creation (basic implementation)
-    echo "Creating AppImage manually (basic implementation)..."
-    # This is a simplified approach - for full AppImage creation,
-    # you would need appimagetool or similar
-    tar czf "${OUTPUT_FILE%.AppImage}.tar.gz" -C "$APPDIR" .
-    echo "Created compressed archive: ${OUTPUT_FILE%.AppImage}.tar.gz"
-    echo "Note: Full AppImage creation requires appimagetool for $ARCH"
-fi
-
+appimage_pack_with_tool "$APPDIR" "$OUTPUT_FILE" "$ARCH" com.raspberrypi.rpi-imager-cli
 if [ -f "$OUTPUT_FILE" ]; then
+    # Record the checked packaging inputs beside the published SBOMs.
     echo "CLI-only AppImage created at $OUTPUT_FILE"
     sbom_publish_beside "$APPDIR" "$PWD/$BUILD_DIR" "$OUTPUT_FILE" || exit 1
-    
+    cp -- "$APPIMAGE_TOOL_STAGE/build-tools.tsv" "$OUTPUT_FILE.build-tools.tsv"
+
     # Create symlinks for debian packaging and user convenience
     # Primary symlink matches debian/rpi-imager-cli.install expectations
     DEBIAN_SYMLINK="$PWD/rpi-imager-cli-$ARCH.AppImage"
@@ -447,7 +419,7 @@ if [ -f "$OUTPUT_FILE" ]; then
     fi
     ln -s "$(basename "$OUTPUT_FILE")" "$DEBIAN_SYMLINK"
     echo "Created symlink: $DEBIAN_SYMLINK -> $(basename "$OUTPUT_FILE")"
-    
+
     # Additional architecture-independent symlink for convenience
     SIMPLE_SYMLINK="$PWD/rpi-imager-cli.AppImage"
     if [ -L "$SIMPLE_SYMLINK" ] || [ -f "$SIMPLE_SYMLINK" ]; then
@@ -455,7 +427,7 @@ if [ -f "$OUTPUT_FILE" ]; then
     fi
     ln -s "$(basename "$OUTPUT_FILE")" "$SIMPLE_SYMLINK"
     echo "Created symlink: $SIMPLE_SYMLINK -> $(basename "$OUTPUT_FILE")"
-    
+
     # Show size comparison if desktop AppImage exists
     REGULAR_APPIMAGE="$PWD/rpi-imager-desktop-${ARCH}.AppImage"
     if [ -f "$REGULAR_APPIMAGE" ]; then
@@ -470,7 +442,7 @@ if [ -f "$OUTPUT_FILE" ]; then
             echo "  Size reduction: ${REDUCTION}%"
         fi
     fi
-    
+
     echo ""
     echo "CLI-only AppImage build completed successfully for $ARCH architecture."
     echo ""
@@ -485,6 +457,6 @@ if [ -f "$OUTPUT_FILE" ]; then
     echo "  ./$(basename "$OUTPUT_FILE") --help"
     echo "  ./$(basename "$OUTPUT_FILE") --version"
 else
-    echo "AppImage creation completed, but output file verification failed."
-    echo "Check the build process for any errors."
+    echo "Error: AppImage was not created at $OUTPUT_FILE" >&2
+    exit 1
 fi

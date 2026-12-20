@@ -75,11 +75,13 @@ TOP="$SCRIPT_DIR"
 # shellcheck disable=SC1091
 . "$TOP/debian/lib.sh"
 export_cmake_parallel
-sh "$TOP/debian/fetch-vendor-deps.sh"
 # shellcheck source=debian/qt-resolve.sh
 . "$TOP/debian/qt-resolve.sh"
 
 APPIMAGE_PACKAGING=${APPIMAGE_PACKAGING:-all}
+if [ "$APPIMAGE_PACKAGING" != pack ]; then
+    sh "$TOP/debian/fetch-vendor-deps.sh"
+fi
 TOOL_ARCH=$(appimage_resolve_tool_arch)
 
 echo "Building for architecture: $ARCH (packaging tools: $TOOL_ARCH, mode: $APPIMAGE_PACKAGING)"
@@ -132,42 +134,12 @@ QML_SOURCES_PATH="$PWD/src/qmlcomponents/"
 # Location of AppDir
 APPDIR="$PWD/AppDir-$ARCH"
 
-# Tools directory for downloaded binaries
-TOOLS_DIR="$PWD/appimage-tools"
-mkdir -p "$TOOLS_DIR"
-
-# Download linuxdeploy and plugins if they don't exist
-echo "Ensuring linuxdeploy tools are available..."
-
-# Pin to specific stable versions
-LINUXDEPLOY_VERSION="1-alpha-20250213-2"
-LINUXDEPLOY_PLUGIN_QT_VERSION="1-alpha-20250213-1"
-
-# Choose packaging tools for the machine running this script (TOOL_ARCH), not the
-# target AppImage CPU architecture (ARCH).
-LINUXDEPLOY=""
-LINUXDEPLOY_QT=""
-APPIMAGETOOL=""
-
-# linuxdeploy has no armhf build; those targets fall back to appimagetool below.
-if [ "$ARCH" = "$TOOL_ARCH" ] && { [ "$TOOL_ARCH" = "x86_64" ] || [ "$TOOL_ARCH" = "aarch64" ]; }; then
-    LINUXDEPLOY="$TOOLS_DIR/linuxdeploy-$TOOL_ARCH.AppImage"
-    LINUXDEPLOY_QT="$TOOLS_DIR/linuxdeploy-plugin-qt-$TOOL_ARCH.AppImage"
-    appimage_download_tool "$LINUXDEPLOY" \
-        "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_VERSION/linuxdeploy-$TOOL_ARCH.AppImage"
-    appimage_download_tool "$LINUXDEPLOY_QT" \
-        "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/$LINUXDEPLOY_PLUGIN_QT_VERSION/linuxdeploy-plugin-qt-$TOOL_ARCH.AppImage"
-fi
-
-APPIMAGETOOL="$TOOLS_DIR/appimagetool-$TOOL_ARCH.AppImage"
-appimage_download_tool "$APPIMAGETOOL" \
-    "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-$TOOL_ARCH.AppImage"
-
 if [ "$APPIMAGE_PACKAGING" = pack ] && [ ! -d "$APPDIR/usr/bin" ]; then
     echo "Error: AppDir missing for pack stage: $APPDIR" >&2
     echo "Run the build stage first (APPIMAGE_PACKAGING=build)." >&2
     exit 1
 fi
+appimage_stage_tools "$ARCH" "$TOOL_ARCH" "$APPIMAGE_PACKAGING" desktop
 
 # Set up build directory; the pack stage needs it too for the SBOM
 BUILD_DIR="build-$ARCH"
@@ -292,11 +264,10 @@ echo "Deploying Qt dependencies using $QT_DIR..."
 export QML_SOURCES_PATHS="$QML_SOURCES_PATH"
 export LD_LIBRARY_PATH="$QT_DIR/lib:$LD_LIBRARY_PATH"
 
-if [ -n "$LINUXDEPLOY" ] && [ -f "$LINUXDEPLOY" ] && [ "$ARCH" = "$TOOL_ARCH" ] && [ "$APPIMAGE_PACKAGING" = all ]; then
-export APPIMAGE_EXTRACT_AND_RUN=1
+if [ -n "$LINUXDEPLOY" ]; then
 export QMAKE="$QT_DIR/bin/qmake"
 export LINUXDEPLOY_PLUGIN_QT_IGNORE_GLOB="*/translations/*"
-"$LINUXDEPLOY" --appdir="$APPDIR" --plugin=qt --exclude-library="libwayland-*" --exclude-library="libsystemd*" --exclude-library="libdbus-*" --exclude-library="libcap*" --verbosity=0
+appimage_run_linuxdeploy --appdir="$APPDIR" --plugin=qt --exclude-library="libwayland-*" --exclude-library="libsystemd*" --exclude-library="libdbus-*" --exclude-library="libcap*" --verbosity=0
 else
     echo "Manual Qt deployment for $ARCH..."
     mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/plugins" "$APPDIR/usr/qml"
@@ -411,9 +382,8 @@ export LD_LIBRARY_PATH="$QT_DIR/lib:$LD_LIBRARY_PATH"
 
 # linuxdeploy only deploys here: the SBOM hashes the AppDir, so nothing may
 # change it between the SBOM and packing.
-if [ -n "$LINUXDEPLOY" ] && [ -f "$LINUXDEPLOY" ] && [ "$ARCH" = "$TOOL_ARCH" ] && [ "$APPIMAGE_PACKAGING" = all ]; then
-export APPIMAGE_EXTRACT_AND_RUN=1
-"$LINUXDEPLOY" --appdir="$APPDIR" \
+if [ -n "$LINUXDEPLOY" ]; then
+appimage_run_linuxdeploy --appdir="$APPDIR" \
     --desktop-file="$APPDIR/usr/share/applications/com.raspberrypi.rpi-imager.desktop" \
     --exclude-library="libsystemd*" \
     --exclude-library="libdbus-*" \
@@ -448,13 +418,7 @@ echo "Creating AppImage..."
 rm -f "$PWD/rpi-imager-desktop-$ARCH.AppImage"
 rm -f "$PWD/rpi-imager-$ARCH.AppImage"
 
-if [ -n "${APPIMAGETOOL:-}" ] && [ -f "$APPIMAGETOOL" ]; then
-    appimage_pack_with_tool "$APPIMAGETOOL" "$APPDIR" "$OUTPUT_FILE" \
-        "$ARCH" "$TOOL_ARCH" com.raspberrypi.rpi-imager || exit 1
-else
-    echo "Error: no AppImage tooling available for $ARCH" >&2
-    exit 1
-fi
+appimage_pack_with_tool "$APPDIR" "$OUTPUT_FILE" "$ARCH" com.raspberrypi.rpi-imager
 
 echo "AppImage created at $OUTPUT_FILE"
 
@@ -468,17 +432,9 @@ if [ -n "${RPI_IMAGER_APPIMAGE_SIGN_KEY:-}" ]; then
     echo "Signing AppImage with key ${RPI_IMAGER_APPIMAGE_SIGN_KEY}..."
     SIGNED_TMP="${OUTPUT_FILE%.AppImage}.signed.AppImage"
     rm -f "$SIGNED_TMP"
-    # Re-packing must embed the target runtime, as appimage_pack_with_tool does.
-    set --
-    if SIGN_RUNTIME=$(appimage_runtime_file "$ARCH"); then
-        set -- --runtime-file "$SIGN_RUNTIME"
-    elif [ "$ARCH" != "$TOOL_ARCH" ]; then
-        echo "Error: no AppImage runtime for $ARCH; cannot sign a cross-packed AppImage" >&2
-        exit 1
-    fi
-    APPIMAGE_EXTRACT_AND_RUN=1 ARCH="${ARCH}" VERSION="${IMAGER_VERSION}" \
-        "$APPIMAGETOOL" "$@" --sign --sign-key "${RPI_IMAGER_APPIMAGE_SIGN_KEY}" \
-        --no-appstream "$APPDIR" "$SIGNED_TMP"
+    VERSION="$IMAGER_VERSION" appimage_pack_with_tool \
+        "$APPDIR" "$SIGNED_TMP" "$ARCH" com.raspberrypi.rpi-imager \
+        --sign --sign-key "$RPI_IMAGER_APPIMAGE_SIGN_KEY" --no-appstream
     mv "$SIGNED_TMP" "$OUTPUT_FILE"
     if [ -z "${RPI_IMAGER_TRUSTED_APPIMAGE_KEY_FINGERPRINTS:-}" ]; then
         FPR="$(gpg --with-colons --fingerprint "${RPI_IMAGER_APPIMAGE_SIGN_KEY}" 2>/dev/null \
@@ -492,6 +448,7 @@ if [ -n "${RPI_IMAGER_APPIMAGE_SIGN_KEY:-}" ]; then
 fi
 
 sbom_publish_beside "$APPDIR" "$PWD/$BUILD_DIR" "$OUTPUT_FILE" || exit 1
+cp -- "$APPIMAGE_TOOL_STAGE/build-tools.tsv" "$OUTPUT_FILE.build-tools.tsv"
 
 # Create symlinks for debian packaging and user convenience
 # Primary symlink matches debian/rpi-imager.install expectations

@@ -1,0 +1,11 @@
+# sha256	filename	version	source_url
+4648f278ab3ef31f819e67c30d50f462640e5365a77637d7e6f2ad9fd0b4522a	linuxdeploy-x86_64.AppImage	1-alpha-20250213-2	https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-x86_64.AppImage
+06706ac8189797dccd36bd384105892cb5e6e71f784f4df526cc958adc223cd6	linuxdeploy-aarch64.AppImage	1-alpha-20250213-2	https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-aarch64.AppImage
+15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724	linuxdeploy-plugin-qt-x86_64.AppImage	1-alpha-20250213-1	https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage
+bf1c24aff6d749b5cf423afad6f15abd4440f81dec1aab95706b25f6667cdcf1	linuxdeploy-plugin-qt-aarch64.AppImage	1-alpha-20250213-1	https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-aarch64.AppImage
+b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2	appimagetool-x86_64.AppImage	2023-03-08/98605504	https://api.github.com/repos/AppImage/AppImageKit/releases/assets/98605504
+a48972e5ae91c944c5a7c80214e7e0a42dd6aa3ae979d8756203512a74ff574d	appimagetool-aarch64.AppImage	2023-03-08/98605483	https://api.github.com/repos/AppImage/AppImageKit/releases/assets/98605483
+4309652ac30797bacef1a329732b44cf160d6c841224ee20b54b701c3f0e7095	appimagetool-armhf.AppImage	2023-03-08/98605487	https://api.github.com/repos/AppImage/AppImageKit/releases/assets/98605487
+2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d	runtime-x86_64	20251108	https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444	runtime-aarch64	20251108	https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64
+e9060d37577b8a29914ec12d8740add24e19ff29012fb1fa0f60daf62db0688d	runtime-armhf	20251108	https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-armhf
